@@ -98,15 +98,24 @@ export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipient
   );
 }
 
+// הכיתובים של התצוגה. מוצר אחר שמשתמש באותה תצוגה (הזמנות) מעביר כיתובים משלו
+export const ENVELOPE_PREVIEW_CAPTIONS = {
+  open: MODAL_TEXTS.ENVELOPE_PREVIEW_OPEN,
+  single: MODAL_TEXTS.ENVELOPE_PREVIEW_SINGLE,
+  front: MODAL_TEXTS.ENVELOPE_PREVIEW_FRONT,
+  back: MODAL_TEXTS.ENVELOPE_PREVIEW_BACK,
+  invalid: MODAL_TEXTS.ENVELOPE_PREVIEW_INVALID,
+};
+
 // showNotices={false} כשמי שמציג את התצוגה מציג את ההערות בעצמו (עמוד ההדפסה), כדי
 // שלא יופיעו פעמיים
-export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true }) {
+export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS }) {
   const [containerRef, overflow] = useEnvelopeOverflow({ layout, senders, textOptions, content: row });
 
   if (!layout) {
     return (
       <Box sx={{ width, flexShrink: 0 }}>
-        <Typography variant="body2" color="error">{MODAL_TEXTS.ENVELOPE_PREVIEW_INVALID}</Typography>
+        <Typography variant="body2" color="error">{captions.invalid}</Typography>
       </Box>
     );
   }
@@ -120,15 +129,15 @@ export default function EnvelopePreview({ layout, row, senders, textOptions, get
     <Box ref={containerRef} sx={{ width, flexShrink: 0, flexGrow: 0 }}>
       <Box sx={{ display: 'flex', gap: `${COLUMN_GAP_PX}px`, alignItems: 'flex-start' }}>
         <Box>
-          <Caption>{finishedViews ? MODAL_TEXTS.ENVELOPE_PREVIEW_OPEN : MODAL_TEXTS.ENVELOPE_PREVIEW_SINGLE}</Caption>
+          <Caption>{finishedViews ? captions.open : captions.single}</Caption>
           <ScaledSurface surface={layout.passes[0]} widthPx={mainWidth} sheetProps={sheetProps} />
         </Box>
         {finishedViews && (
           <Box>
-            <Caption>{MODAL_TEXTS.ENVELOPE_PREVIEW_FRONT}</Caption>
+            <Caption>{captions.front}</Caption>
             <ScaledSurface surface={finishedViews.front} widthPx={thumbnailWidth} sheetProps={sheetProps} />
             <Box sx={{ mt: 1 }}>
-              <Caption>{MODAL_TEXTS.ENVELOPE_PREVIEW_BACK}</Caption>
+              <Caption>{captions.back}</Caption>
               <ScaledSurface surface={finishedViews.back} widthPx={thumbnailWidth} sheetProps={sheetProps} />
             </Box>
           </Box>

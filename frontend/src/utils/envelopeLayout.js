@@ -19,7 +19,7 @@ import {
 
 const MIN_MARGIN_MM = 5; // האזור שרוב המדפסות לא מדפיסות בו
 const MARGIN_RATIO = 0.05; // שוליים שגדלים עם המעטפה
-const FOLD_GAP_MM = 3; // מרחק הטקסט מקו הקיפול
+export const FOLD_GAP_MM = 3; // מרחק הטקסט מקו הקיפול. ברירת המחדל - מוצר אחר יכול להעביר מרווח משלו
 const SENDER_COLUMN_GAP_MM = 4;
 const TRIANGLE_SIDE_INSET_MM = 2;
 
@@ -71,11 +71,11 @@ function getEnvelopeFontBase(heightMm) {
 // הגודל המקסימלי של כתב השולח על הלשונית: הגדול ביותר שבו 4 השורות שלו נכנסות בעומק
 // הלשונית. הלשונית נפרדת מהחזית, ולכן היא מגבילה רק את השולח ולא את הנמען. הגובה ליניארי
 // בגודל, ולכן זה חישוב ישיר. null כשהשולח לא על הלשונית (אז רק היחס של המצב קובע)
-export function getSenderTypographyLimit(dimensions, flapDepthMm = null) {
+export function getSenderTypographyLimit(dimensions, flapDepthMm = null, foldGapMm = FOLD_GAP_MM) {
   if (flapDepthMm === null) return null;
   const base = getEnvelopeFontBase(dimensions.heightMm);
   const heightPerUnitMm = estimateTextHeightMm({ namePx: base.name, linePx: base.line }, SENDER_LINES);
-  const factor = Math.max(0, getFlapSenderSpaceMm(dimensions, flapDepthMm) - SENDER_EXTRA_MM) / heightPerUnitMm;
+  const factor = Math.max(0, getFlapSenderSpaceMm(dimensions, flapDepthMm, foldGapMm) - SENDER_EXTRA_MM) / heightPerUnitMm;
   return { namePx: base.name * factor, linePx: base.line * factor };
 }
 
@@ -113,13 +113,13 @@ export function resolveSenderTypography(recipientTypography, { factor = 1, limit
 
 // הכתב של שני הבלוקים בגודל נתון. גם הפריסה וגם התקרה עוברות כאן, כך שהתקרה בודקת
 // בדיוק את מה שיודפס. flapDepthMm רק כשהשולח על הלשונית
-function getTypographyAt(dimensions, textStyle, scale, { senderMode, senderOverride = null, flapDepthMm = null }) {
+export function getTypographyAt(dimensions, textStyle, scale, { senderMode, senderOverride = null, flapDepthMm = null, foldGapMm = FOLD_GAP_MM }) {
   const recipient = getRecipientTypography(dimensions, textStyle, scale);
   return {
     recipient,
     sender: resolveSenderTypography(recipient, {
       factor: SENDER_MODES[senderMode]?.senderFontFactor ?? 1,
-      limit: getSenderTypographyLimit(dimensions, flapDepthMm),
+      limit: getSenderTypographyLimit(dimensions, flapDepthMm, foldGapMm),
       override: senderOverride,
     }),
   };
@@ -140,9 +140,9 @@ export function estimateRecipientHeightMm(typography, lines = REFERENCE_RECIPIEN
   return estimateTextHeightMm(typography, lines, NAME_LINE_MARGIN_PX / MM_TO_PX);
 }
 
-// הגובה שהשולח מקבל על הלשונית: מהשוליים ועד FOLD_GAP_MM לפני הקיפול
-function getFlapSenderSpaceMm(dimensions, flapDepthMm) {
-  return Math.max(0, Number(flapDepthMm) - FOLD_GAP_MM - getEnvelopeMargin(dimensions));
+// הגובה שהשולח מקבל על הלשונית: מהשוליים ועד foldGapMm לפני הקיפול
+function getFlapSenderSpaceMm(dimensions, flapDepthMm, foldGapMm = FOLD_GAP_MM) {
+  return Math.max(0, Number(flapDepthMm) - foldGapMm - getEnvelopeMargin(dimensions));
 }
 
 // האם הכול נכנס בגובה החזית בכתב הזה. בפינה השולח, הרווח והנמען חולקים את החזית ונכנסים
@@ -171,6 +171,12 @@ const floorToStep = (scale) => Math.floor(scale / FONT_SCALE_STEP + 1e-9) * FONT
 export function getEnvelopeFontScaleRange(settings, recipientLines = REFERENCE_RECIPIENT_LINES) {
   const dimensions = resolveEnvelopeDimensions(settings);
   if (!dimensions) return { min: FONT_SCALE_MIN, max: FONT_SCALE_DEFAULT };
+  return getFontScaleRangeFor(dimensions, settings, recipientLines);
+}
+
+// אותו טווח, למידות שכבר חושבו - כך מוצר עם מידות משלו (הזמנה: המידה המקופלת) מקבל
+// בדיוק את אותו חישוב
+export function getFontScaleRangeFor(dimensions, settings, recipientLines = REFERENCE_RECIPIENT_LINES) {
   const base = getEnvelopeFontBase(dimensions.heightMm);
   const min = Math.max(FONT_SCALE_MIN, ceilToStep((100 * RECIPIENT_MIN_LINE_PX) / base.line));
   const top = Math.min(ENVELOPE_FONT_SCALE_MAX, floorToStep((100 * RECIPIENT_MAX_NAME_PX) / base.name));
@@ -195,11 +201,11 @@ export function getEffectiveEnvelopeFontScale(chosenScale, settings, recipientLi
   return Math.min(Math.max(normalizeEnvelopeFontScale(chosenScale), min), max);
 }
 
-function rectanglePoints(x, y, width, height) {
+export function rectanglePoints(x, y, width, height) {
   return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
 }
 
-function recipientBlock(dimensions, offsetY) {
+export function recipientBlock(dimensions, offsetY) {
   const margin = getEnvelopeMargin(dimensions);
   return {
     role: 'recipient',
@@ -229,17 +235,17 @@ function layoutRecipientOnly({ dimensions }) {
 
 // השטח הבטוח לשולח על הלשונית, בקואורדינטות הדף הפתוח (הלשונית בראש הדף, הקיפול ב-y=depth).
 // בלשונית משולשת הרוחב במרחק d מהקיפול הוא W*(1-d/D), ולכן הטקסט צמוד לקיפול
-function senderRect({ dimensions, flapDepthMm, flapShape, senderTypography }) {
+function senderRect({ dimensions, flapDepthMm, flapShape, senderTypography, foldGapMm }) {
   const { widthMm } = dimensions;
   const margin = getEnvelopeMargin(dimensions);
-  const availableHeight = getFlapSenderSpaceMm(dimensions, flapDepthMm);
+  const availableHeight = getFlapSenderSpaceMm(dimensions, flapDepthMm, foldGapMm);
   if (flapShape === 'triangular') {
     const height = Math.min(availableHeight, estimateSenderHeightMm(senderTypography));
     const usableWidth = Math.max(
       0,
-      widthMm * (1 - (FOLD_GAP_MM + height) / flapDepthMm) - 2 * TRIANGLE_SIDE_INSET_MM,
+      widthMm * (1 - (foldGapMm + height) / flapDepthMm) - 2 * TRIANGLE_SIDE_INSET_MM,
     );
-    return { x: (widthMm - usableWidth) / 2, y: flapDepthMm - FOLD_GAP_MM - height, width: usableWidth, height };
+    return { x: (widthMm - usableWidth) / 2, y: flapDepthMm - foldGapMm - height, width: usableWidth, height };
   }
   return { x: margin, y: margin, width: widthMm - 2 * margin, height: availableHeight };
 }
@@ -270,22 +276,44 @@ function flapOutlineClosed(widthMm, depth, shape) {
     : [[0, 0], [0, depth], [widthMm, depth], [widthMm, 0]];
 }
 
-// קיפול הלשונית על הקו y=depth. המלבן נשאר באותו מרחק מהקיפול ומתהפך מימין לשמאל
-// כשמסתכלים על גב המעטפה
-function foldRectClosed(rect, widthMm, depth) {
+// קיפול לאחור על הקו האופקי y=foldY, כפי שרואים אותו מהגב: המלבן נשאר באותו מרחק מהקיפול,
+// עובר לצד השני שלו ומתהפך מימין לשמאל. closedFoldY - איפה הקיפול בתצוגת הגב (במעטפה זה
+// הקצה העליון, 0). אותה נוסחה לחלק שמעל הקיפול ולחלק שמתחתיו
+export function foldRectClosed(rect, widthMm, foldY, closedFoldY = 0) {
   return {
     x: widthMm - rect.x - rect.width,
-    y: depth - (rect.y + rect.height),
+    y: closedFoldY + foldY - (rect.y + rect.height),
     width: rect.width,
     height: rect.height,
   };
 }
 
+// הלשונית הפתוחה עם השולחים, בקואורדינטות הדף הפתוח: הלשונית בראש (0 עד depth) והקיפול
+// ב-y=depth. מחזירה את בלוק השולחים המסובב ואת קווי הלשונית והקיפול, ואת אותו בלוק וקו
+// הלשונית אחרי הקיפול (closed, בקואורדינטות הגב). משותף למעטפה פתוחה ולכל מוצר עם לשונית
+export function buildFlapPanel({ dimensions, flapDepthMm, flapShape, senderCount, senderTypography, foldGapMm = FOLD_GAP_MM }) {
+  const { widthMm } = dimensions;
+  const depth = Number(flapDepthMm);
+  const rect = senderRect({ dimensions, flapDepthMm: depth, flapShape, senderTypography, foldGapMm });
+  const items = senderItems(rect, senderCount);
+  return {
+    depth,
+    block: { role: 'senders', rotationDeg: 180, rect, items },
+    guides: [
+      { points: flapOutlineOpen(widthMm, depth, flapShape), closed: false, dashed: false },
+      { points: [[0, depth], [widthMm, depth]], closed: false, dashed: true },
+    ],
+    closed: {
+      block: { role: 'senders', rotationDeg: 0, rect: foldRectClosed(rect, widthMm, depth), items },
+      guides: [{ points: flapOutlineClosed(widthMm, depth, flapShape), closed: false, dashed: false }],
+    },
+  };
+}
+
 function layoutOpenFlap({ dimensions, flapDepthMm, flapShape, senderCount, senderTypography }) {
   const { widthMm, heightMm } = dimensions;
-  const depth = Number(flapDepthMm);
-  const rect = senderRect({ dimensions, flapDepthMm: depth, flapShape, senderTypography });
-  const items = senderItems(rect, senderCount);
+  const flap = buildFlapPanel({ dimensions, flapDepthMm, flapShape, senderCount, senderTypography });
+  const { depth } = flap;
   const recipient = recipientBlock(dimensions, depth);
   const envelopeOutline = rectanglePoints(0, 0, widthMm, heightMm);
 
@@ -294,11 +322,10 @@ function layoutOpenFlap({ dimensions, flapDepthMm, flapShape, senderCount, sende
       id: 'main',
       pageWidthMm: widthMm,
       pageHeightMm: heightMm + depth,
-      blocks: [{ role: 'senders', rotationDeg: 180, rect, items }, recipient],
+      blocks: [flap.block, recipient],
       guides: [
         { points: rectanglePoints(0, depth, widthMm, heightMm), closed: true, dashed: false },
-        { points: flapOutlineOpen(widthMm, depth, flapShape), closed: false, dashed: false },
-        { points: [[0, depth], [widthMm, depth]], closed: false, dashed: true },
+        ...flap.guides,
       ],
     }],
     finishedViews: {
@@ -311,11 +338,8 @@ function layoutOpenFlap({ dimensions, flapDepthMm, flapShape, senderCount, sende
       back: {
         pageWidthMm: widthMm,
         pageHeightMm: heightMm,
-        blocks: [{ role: 'senders', rotationDeg: 0, rect: foldRectClosed(rect, widthMm, depth), items }],
-        guides: [
-          { points: envelopeOutline, closed: true, dashed: false },
-          { points: flapOutlineClosed(widthMm, depth, flapShape), closed: false, dashed: false },
-        ],
+        blocks: [flap.closed.block],
+        guides: [{ points: envelopeOutline, closed: true, dashed: false }, ...flap.closed.guides],
       },
     },
   };
