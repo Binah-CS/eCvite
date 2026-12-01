@@ -86,6 +86,15 @@ const api = {
   importRecipients: (phone, recipients) =>
       apiClient.post('/recipients/import', { phone, recipients }),
 
+  // כמו saveRecords, וגם עם סדר הטבלה - ר' buildOrderToSave ב-changedRows.js (null = בלי סדר)
+  saveRecordsInOrder: (phone, rows, hashCodesToDelete, order) =>
+      apiClient.post('/recipients/save', {
+        phone,
+        recipients: rows,
+        hashCodesToDelete,
+        ...(order ? { order } : {}),
+      }),
+
   getRecipientColumns: () =>
 
       apiClient.get('/recipient-columns'),
@@ -101,6 +110,10 @@ const api = {
           `/recipient-columns/${encodeURIComponent(technicalName)}/aliases`,
           { alias }
       ),
+
+  // הגדרות חלון "הדפסת מעטפות" של המשתמשת - נפרדות מאלה של המדבקות (ר' labelPrintSettings.js)
+  updateEnvelopePrintSettings: (phone, envelopePrintSettings) =>
+      apiClient.put('/auth/envelope-print-settings', { phone, envelopePrintSettings }),
 
   updateColumnPreferences: (phone, columnPreferences) =>
       apiClient.put('/auth/column-preferences', { phone, columnPreferences }),

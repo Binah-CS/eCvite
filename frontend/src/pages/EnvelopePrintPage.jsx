@@ -9,7 +9,7 @@ import { getSenderMode } from '../utils/envelopeFormats';
 import { loadInitialEnvelopeSettings, saveEnvelopeSettingsForReturn } from '../utils/envelopePrintSettings';
 import { FONT_SCALE_DEFAULT } from '../utils/labelSheetLayout';
 import { saveFontWeightForReturn } from '../utils/labelPrintSettings';
-import { detectPrintLanguage, getSavedSelectedRows, saveSelectedRows } from './PrintPreviewPage';
+import { detectPrintLanguage, getSavedPrintPreviewRows, saveSelectedRows } from './PrintPreviewPage';
 import { MODAL_TEXTS } from './HardCodePage';
 import { normalizeFontPair, normalizeLetterSpacing, printWhenFontsReady, resolveFontWeight } from '../fonts/fonts';
 
@@ -55,7 +55,7 @@ export default function EnvelopePrintPage() {
   // בלי עובי (כניסה ישירה לעמוד) - ברירת המחדל של מעטפות
   const fontWeight = resolveFontWeight(receivedFontWeight, 'envelopes');
 
-  const rows = selectedItems.length > 0 ? selectedItems : getSavedSelectedRows();
+  const rows = selectedItems.length > 0 ? selectedItems : getSavedPrintPreviewRows();
   const settings = envelopeSettings ?? loadInitialEnvelopeSettings();
   const letterSpacing = normalizeLetterSpacing(receivedLetterSpacing);
   const textStyle = { fontType, englishFontType, fontScale, fontWeight, letterSpacing };
