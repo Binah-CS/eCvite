@@ -1,57 +1,21 @@
 // שמירה של הגדרות המעטפה, בשתי רמות:
-// - פרטי השולחים: ב-localStorage, בנפרד לכל משתמשת (לפי טלפון, כמו records-${phone}
-//   ב-DashboardPage). לא מתאפסים לעולם. זה המקום היחיד שנוגע ב-localStorage של המעטפות.
+// - פרטי השולחים: דרך senderStore.js - המקום היחיד שטוען ושומר שולחים, משותף למעטפות
+//   ולהזמנות. מיוצאים מכאן גם כן, כדי שמי שכבר מייבא אותם מכאן ימשיך לעבוד.
 // - כל שאר ההגדרות: רק לחזרה מ"שינוי הגדרות הדפסה", ב-sessionStorage, כמו ערכי saved*
 //   של המדבקות. בכל פתיחה אחרת החלון מתחיל מברירות המחדל.
 // כל גישה עטופה ב-try/catch - אחסון חסום, מלא או ערך פגום לא יכולים לשבור את ההדפסה
 import {
   CORNER_SIDES,
-  MAX_SENDERS,
-  SENDER_FIELDS,
   SENDER_PLACEMENTS,
   createDefaultEnvelopeSettings,
-  createEmptySender,
   isFlapShape,
   isKnownEnvelopeSize,
 } from './envelopeFormats';
+import { loadSavedSenders } from './senderStore';
+
+export { loadSavedSenders, saveSenders } from './senderStore';
 
 export const SAVED_ENVELOPE_SETTINGS_KEY = 'savedEnvelopeSettings';
-
-function getSendersStorageKey() {
-  let phone = '';
-  try {
-    phone = JSON.parse(sessionStorage.getItem('user') || 'null')?.phone ?? '';
-  } catch {
-    phone = '';
-  }
-  return `envelopeSenders-${phone || 'guest'}`;
-}
-
-function sanitizeSender(raw) {
-  const sender = createEmptySender();
-  SENDER_FIELDS.forEach((field) => {
-    if (typeof raw?.[field] === 'string') sender[field] = raw[field];
-  });
-  return sender;
-}
-
-export function loadSavedSenders() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(getSendersStorageKey()) || 'null');
-    const senders = Array.isArray(parsed) ? parsed.slice(0, MAX_SENDERS).map(sanitizeSender) : [];
-    return senders.length > 0 ? senders : [createEmptySender()];
-  } catch {
-    return [createEmptySender()];
-  }
-}
-
-export function saveSenders(senders) {
-  try {
-    localStorage.setItem(getSendersStorageKey(), JSON.stringify(senders));
-  } catch (err) {
-    console.error('שמירת פרטי השולח בדפדפן נכשלה:', err);
-  }
-}
 
 function sanitizeSettings(raw) {
   const defaults = createDefaultEnvelopeSettings();

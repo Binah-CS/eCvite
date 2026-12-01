@@ -62,8 +62,9 @@ export function isKnownEnvelopeSize(sizeId) {
   return sizeId === CUSTOM_ENVELOPE_ID || ENVELOPE_SIZES.some((size) => size.id === sizeId);
 }
 
-export function getDefaultFlapDepth(sizeId) {
-  const size = ENVELOPE_SIZES.find((candidate) => candidate.id === sizeId);
+// sizes - טבלת הגדלים של המוצר (ברירת המחדל: מעטפות). לגודל מותאם - עומק ברירת המחדל
+export function getDefaultFlapDepth(sizeId, sizes = ENVELOPE_SIZES) {
+  const size = sizes.find((candidate) => candidate.id === sizeId);
   return size ? size.defaultFlapDepthMm : DEFAULT_CUSTOM_FLAP_DEPTH_MM;
 }
 

@@ -230,6 +230,12 @@ function Guides({ surface }) {
           />
         );
       })}
+      {/* שמות החלקים (בהזמנה) - רק כשהמשטח מגדיר אותם. בתוך ה-SVG, ולכן מוסתרים בהדפסה */}
+      {surface.panelCaptions?.map(({ text, x, y, sizeMm = 2.2 }) => (
+        <text key={text} x={x} y={y} fontSize={sizeMm} fill="#8a94a6" textAnchor="middle" style={{ fontFamily: 'sans-serif' }}>
+          {text}
+        </text>
+      ))}
     </svg>
   );
 }
