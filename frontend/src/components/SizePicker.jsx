@@ -49,7 +49,8 @@ export default function SizePicker({ sizes, sizeId, customSize, limits = ENVELOP
           {sizeError && (
             <Stack direction="row" alignItems="center" spacing={1}>
               <Typography variant="caption" color="error">{texts.errors[sizeError]}</Typography>
-              {sizeError === 'swapped' && (
+              {/* texts.swap ריק: המוצר לא מציע החלפה (הזמנה - שוכבת בלבד) */}
+              {sizeError === 'swapped' && texts.swap && (
                 <Button
                   size="small"
                   onClick={() => onCustomSizeChange({ ...customSize, widthMm: customSize.heightMm, heightMm: customSize.widthMm })}

@@ -89,6 +89,10 @@ export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipient
           {MODAL_TEXTS.ENVELOPE_RECIPIENT_OVERFLOW(countRecipients ? overflow.recipients : null)}
         </Alert>
       )}
+      {/* רק בהזמנה: שולח בפינה ונמען שהוזזו עלולים לחפוף (textOverlap ב-invitationLayout) */}
+      {layout?.textOverlap && (
+        <Alert severity="warning" sx={{ mt: 1 }}>{MODAL_TEXTS.INVITATION_TEXT_OVERLAP}</Alert>
+      )}
       {layout?.omittedSenderCount > 0 && (
         <Alert severity="info" sx={{ mt: 1 }}>
           {layout.senderMode === 'frontCorner' ? MODAL_TEXTS.ENVELOPE_ONE_SENDER_NOTE : MODAL_TEXTS.ENVELOPE_ONE_SENDER_TRIANGULAR_NOTE}

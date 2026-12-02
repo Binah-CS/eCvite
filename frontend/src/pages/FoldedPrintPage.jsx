@@ -138,8 +138,9 @@ export default function FoldedPrintPage({ product }) {
             {product.hint(firstPass, settings)}
           </Typography>
         )}
-        {/* ההערות בתוך ה-Box שמוסתר בהדפסה, כמו הכפתורים. גלישה לא חוסמת הדפסה */}
-        {canPrint && (overflow.sender || overflow.recipients > 0 || layout.omittedSenderCount > 0) && (
+        {/* ההערות בתוך ה-Box שמוסתר בהדפסה, כמו הכפתורים. גלישה לא חוסמת הדפסה. textOverlap
+            קיים רק בהזמנה (חפיפה בין שולח בפינה לנמען) */}
+        {canPrint && (overflow.sender || overflow.recipients > 0 || layout.omittedSenderCount > 0 || layout.textOverlap) && (
           <Box mb={2}>
             <EnvelopeNotices layout={layout} overflow={overflow} countRecipients />
           </Box>

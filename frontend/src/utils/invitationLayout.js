@@ -179,5 +179,30 @@ export function buildInvitationLayout(settings, textStyle, options = {}) {
     sheet,
     // ההיסטים שבאמת הוחלו, בכיוון הקריאה - קטנים מהבחירה כשהיא נעצרה בגבול
     appliedOffsets: applied,
+    // שולח בפינה ונמען שהוזזו זה לכיוון זה יכולים לחפוף. זו אזהרה בלבד (ר' EnvelopeNotices)
+    textOverlap: hasCornerOverlap(blocks, base, runLines),
   };
+}
+
+// הטקסט המשוער בתוך תיבה: ממורכז לגובה (או צמוד לראשה), ולרוחב כל התיבה - הרוחב של שורות
+// הטקסט לא ידוע בלי DOM, ולכן ההערכה מחמירה לרוחב
+function estimatedTextRect(block, textHeight) {
+  const { rect } = block;
+  const height = Math.min(textHeight, rect.height);
+  const y = block.verticalAlign === 'top' ? rect.y : rect.y + (rect.height - height) / 2;
+  return { x: rect.x, y, width: rect.width, height };
+}
+
+const rectsOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+// רק בפינה השולח והנמען חולקים את החזית. בלשונית הם על חלקים שונים של הדף
+function hasCornerOverlap(blocks, base, runLines) {
+  if (base.senderMode !== 'frontCorner') return false;
+  const sender = blocks.find((block) => block.role === 'senders');
+  const recipient = blocks.find((block) => block.role === 'recipient');
+  if (!sender || !recipient) return false;
+  return rectsOverlap(
+    estimatedTextRect(sender, estimateSenderHeightMm(base.typography.sender)),
+    estimatedTextRect(recipient, estimateRecipientHeightMm(base.typography.recipient, runLines)),
+  );
 }
