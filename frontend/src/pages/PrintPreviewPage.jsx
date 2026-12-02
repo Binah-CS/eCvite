@@ -1,5 +1,5 @@
 // src/pages/PrintPreviewPage.jsx
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Container, Typography, Button, Paper, Stack } from '@mui/material';
 import {
@@ -14,6 +14,7 @@ import { parseColumnPreferences, PRINT_DEFAULT_FIELDS } from '../utils/columnPre
 import { getCustomLabelLayout } from '../utils/labelFormats';
 import { saveFontWeightForReturn } from '../utils/labelPrintSettings';
 import { getAddressFontFamily, getAddressTextStyle, normalizeFontPair, printWhenFontsReady } from '../fonts/fonts';
+import { fitLabelText, fittedFontSize } from '../utils/labelFit';
 
 function getLoggedUser() {
   const raw = sessionStorage.getItem('user');
@@ -134,12 +135,14 @@ const LABEL_LAYOUT = {
   large: { ...REAL_LABEL_SIZES.large, columns: getRealColumns('large'), nameVariant: 'h4', addrVariant: 'h5' },
 };
 
-const SELECTED_ROW_IDS_STORAGE_KEY = 'dashboardSelectedIds';
-const SELECTED_ROWS_STORAGE_KEY = 'dashboardSelectedRows';
+// השורות שבתצוגה המקדימה - במפתח משלהן (ר' PrintModal), כדי שרענון של הדף יציג אותן
+// שוב. בכוונה לא dashboardSelectedRows: אחרת "ביטול וחזרה" הופך אותן לשורות מסומנות
+// בטבלה, וההדפסה הבאה מתעלמת מהסינון החדש (#118)
+const PRINT_PREVIEW_ROWS_STORAGE_KEY = 'printPreviewRows';
 
-export function getSavedSelectedRows() {
+export function getSavedPrintPreviewRows() {
   try {
-    const saved = sessionStorage.getItem(SELECTED_ROWS_STORAGE_KEY);
+    const saved = sessionStorage.getItem(PRINT_PREVIEW_ROWS_STORAGE_KEY);
     const rows = saved ? JSON.parse(saved) : [];
     return Array.isArray(rows) ? rows : [];
   } catch {
@@ -147,18 +150,16 @@ export function getSavedSelectedRows() {
   }
 }
 
+// השם נשאר saveSelectedRows (מההתנהגות הקודמת) כדי לא לשנות את שורות הקריאה, שגם PR פתוח
+// אחר (#136) עורך - אבל היא שומרת את השורות שבתצוגה המקדימה, לא את השורות שסומנו בטבלה
 export function saveSelectedRows(rows) {
-  sessionStorage.setItem(SELECTED_ROWS_STORAGE_KEY, JSON.stringify(rows));
-  sessionStorage.setItem(
-    SELECTED_ROW_IDS_STORAGE_KEY,
-    JSON.stringify(rows.map((row) => row.id).filter((id) => id !== undefined && id !== null)),
-  );
+  sessionStorage.setItem(PRINT_PREVIEW_ROWS_STORAGE_KEY, JSON.stringify(rows));
 }
 
 export default function PrintPreviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  
+
   // חילוץ הנתונים עם תמיכה מלאה גם ב-selectedRows וגם ב-selectedItems של ראש הצוות
   const { selectedRows = [], selectedItems = [], labelSize = 'standard', customFormat, printer = '', fontType: receivedFontType, englishFontType: receivedEnglishFontType, deliveryMethod = 'courier', fontScale = FONT_SCALE_DEFAULT, fontWeight = 'regular', fontWeightChoice = null, englishSalutation = '', emptyLineWhenNoAddress = true, greetingShow = true, greetingSeparateLine = true, greetingAlign = 'center', autoPrint = false } = location.state || {};
   // ids מ-fonts.js: כתב לעברית וכתב לאנגלית. ערך ישן או חסר מתורגם (ר' normalizeFontPair)
@@ -166,12 +167,12 @@ export default function PrintPreviewPage() {
   const printLabels = () => printWhenFontsReady({ fontType, englishFontType, fontWeight });
 
   // קביעת הרשומות להצגה לפי מה שהתקבל
-  const savedSelectedRows = getSavedSelectedRows();
+  const savedPrintPreviewRows = getSavedPrintPreviewRows();
   const actualRows = selectedRows.length > 0
     ? selectedRows
     : selectedItems.length > 0
       ? selectedItems
-      : savedSelectedRows;
+      : savedPrintPreviewRows;
   const rowsToDisplay = actualRows;
   const customLayout = labelSize === 'custom' ? getCustomLabelLayout(customFormat) : null;
   const layout = customLayout
@@ -192,16 +193,18 @@ export default function PrintPreviewPage() {
     : greetingAlign === 'left'
       ? { marginInlineEnd: '1mm' }
       : {};
-  // צבע ו-font-synthesis משותפים לכל כתובת מודפסת (getAddressTextStyle ב-fonts.js)
+  // שורה ארוכה מהמדבקה יורדת שורה - גם מילה ארוכה בלי רווחים (overflowWrap), כדי שלא
+  // תיחתך בגבול המדבקה. ואם גם כך הטקסט לא נכנס - הכתב קטן (fittedFontSize, #140)
+  // צבע ו-font-synthesis משותפים לכל כתובת מודפסת
   const nameLineSx = {
     ...getAddressTextStyle(),
-    fontWeight: labelFontWeight, mb: 0.25, textAlign: 'center', fontFamily: 'inherit',
-    lineHeight: LABEL_LINE_HEIGHT, fontSize: `${fontBase.name * fontFactor}px`, unicodeBidi: 'plaintext',
+    fontWeight: labelFontWeight, mb: 0.25, textAlign: 'center', fontFamily: 'inherit', lineHeight: LABEL_LINE_HEIGHT, fontSize: fittedFontSize(fontBase.name * fontFactor), unicodeBidi: 'plaintext',
+    overflowWrap: 'anywhere', maxWidth: '100%',
   };
   const detailLineSx = {
     ...getAddressTextStyle(),
-    textAlign: 'center', fontFamily: 'inherit', lineHeight: LABEL_LINE_HEIGHT,
-    fontSize: `${fontBase.line * fontFactor}px`, fontWeight: labelFontWeight, unicodeBidi: 'plaintext',
+    textAlign: 'center', fontFamily: 'inherit', lineHeight: LABEL_LINE_HEIGHT, fontSize: fittedFontSize(fontBase.line * fontFactor), fontWeight: labelFontWeight, unicodeBidi: 'plaintext',
+    overflowWrap: 'anywhere', maxWidth: '100%',
   };
 
   // גודל ועובי הכתב מחלון ההדפסה. הגודל עובר שוב דרך המקסימום של גודל המדבקה - גם
@@ -235,6 +238,27 @@ export default function PrintPreviewPage() {
       saveSelectedRows(rowsToDisplay);
     }
   }, [rowsToDisplay]);
+
+  // מדבקה שהטקסט שלה לא נכנס גם אחרי ירידת שורה - הכתב שלה קטן עד שנכנס (#140).
+  // useLayoutEffect - לפני שהמסך מצויר ולפני ההדפסה האוטומטית (למטה), כדי שלא תודפס
+  // מדבקה חתוכה. ושוב אחרי שהגופן נטען - גופן אחר תופס רוחב אחר
+  // וגם לפני הדפסה ואחרי טעינת כל כתב - הכתבים נטענים רק ברגע ההדפסה (#168)
+  const labelsGridRef = useRef(null);
+  useLayoutEffect(() => {
+    const fitAllLabels = () => {
+      [...(labelsGridRef.current?.children ?? [])].forEach(fitLabelText);
+    };
+    fitAllLabels();
+    let cancelled = false;
+    document.fonts?.ready.then(() => { if (!cancelled) fitAllLabels(); });
+    window.addEventListener('beforeprint', fitAllLabels);
+    document.fonts?.addEventListener?.('loadingdone', fitAllLabels);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('beforeprint', fitAllLabels);
+      document.fonts?.removeEventListener?.('loadingdone', fitAllLabels);
+    };
+  });
 
   useEffect(() => {
     if (autoPrint && rowsToDisplay.length > 0) {
@@ -270,38 +294,38 @@ export default function PrintPreviewPage() {
           sx={{ '@media print': { display: 'none' } }}
         >
           <Typography variant="h5" fontWeight="bold">תצוגה מקדימה</Typography>
-          
-          <Stack direction="row" spacing={2}>
-          <Button 
-            variant="outlined" 
-            color="primary" 
-           onClick={() => {
-              //  שומרים את כל המצב הנוכחי בזיכרון לפני שחוזרים, כולל אילו שורות היו מסומנות
-               sessionStorage.setItem('fromPreview', 'true');
-               sessionStorage.setItem('savedLabelSize', labelSize);
-               if (customFormat) sessionStorage.setItem('savedCustomFormat', JSON.stringify(customFormat));
-               sessionStorage.setItem('savedPrinter', printer);
-               sessionStorage.setItem('savedFontType', fontType);
-               sessionStorage.setItem('savedEnglishFontType', englishFontType);
-               sessionStorage.setItem('savedDeliveryMethod', deliveryMethod);
-               sessionStorage.setItem('savedFontScale', String(fontScale));
-               // רק עובי שנבחר במפורש, ולא ברירת המחדל שהודפסה (ר' saveFontWeightForReturn)
-               saveFontWeightForReturn(fontWeightChoice);
-               sessionStorage.setItem('savedEnglishSalutation', englishSalutation);
-               sessionStorage.setItem('savedEmptyLineWhenNoAddress', String(emptyLineWhenNoAddress));
-               sessionStorage.setItem('savedGreetingShow', String(greetingShow));
-               sessionStorage.setItem('savedGreetingSeparateLine', String(greetingSeparateLine));
-               sessionStorage.setItem('savedGreetingAlign', greetingAlign);
-               saveSelectedRows(rowsToDisplay);
-                navigate('/dashboard');
-            }} 
->
-              שינוי הגדרות הדפסה
-         </Button>
 
-            <Button 
-              variant="contained" 
-              color="success" 
+          <Stack direction="row" spacing={2}>
+            <Button
+              variant="outlined"
+              color="primary"
+              onClick={() => {
+                //  שומרים את כל המצב הנוכחי בזיכרון לפני שחוזרים, כולל אילו שורות היו מסומנות
+                sessionStorage.setItem('fromPreview', 'true');
+                sessionStorage.setItem('savedLabelSize', labelSize);
+                if (customFormat) sessionStorage.setItem('savedCustomFormat', JSON.stringify(customFormat));
+                sessionStorage.setItem('savedPrinter', printer);
+                sessionStorage.setItem('savedFontType', fontType);
+                sessionStorage.setItem('savedEnglishFontType', englishFontType);
+                sessionStorage.setItem('savedDeliveryMethod', deliveryMethod);
+                sessionStorage.setItem('savedFontScale', String(fontScale));
+                // רק עובי שנבחר במפורש, ולא ברירת המחדל שהודפסה (ר' saveFontWeightForReturn)
+                saveFontWeightForReturn(fontWeightChoice);
+                sessionStorage.setItem('savedEnglishSalutation', englishSalutation);
+                sessionStorage.setItem('savedEmptyLineWhenNoAddress', String(emptyLineWhenNoAddress));
+                sessionStorage.setItem('savedGreetingShow', String(greetingShow));
+                sessionStorage.setItem('savedGreetingSeparateLine', String(greetingSeparateLine));
+                sessionStorage.setItem('savedGreetingAlign', greetingAlign);
+                saveSelectedRows(rowsToDisplay);
+                navigate('/dashboard');
+              }}
+            >
+              שינוי הגדרות הדפסה
+            </Button>
+
+            <Button
+              variant="contained"
+              color="success"
               onClick={printLabels}
               sx={{ fontWeight: 'bold' }}
             >
@@ -322,6 +346,7 @@ export default function PrintPreviewPage() {
           <Typography color="error">לא נבחרו שורות להדפסה. חזרי לטבלה וסמני רשומות.</Typography>
         ) : (
           <Box
+            ref={labelsGridRef}
             sx={{
               display: 'grid',
               gridTemplateColumns: `repeat(${layout.columns}, ${layout.width}px)`,
@@ -344,116 +369,116 @@ export default function PrintPreviewPage() {
                 buildNameLine(row, getPrintFlag, printLanguage, englishSalutation), printLanguage, greetingShow, greetingSeparateLine);
               return (
                 <Box
-                key={row.id || index}
-                sx={{
-                  boxSizing: 'border-box',
-                  width: layout.width,
-                  height: layout.height,
-                  flexShrink: 0,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  p: 0.5,
-                  backgroundColor: '#ffffff',
-                  pageBreakInside: 'avoid',
-                  fontFamily: getAddressFontFamily(printLanguage, fontType, englishFontType),
-                  direction: printLanguage === 'en' ? 'ltr' : 'rtl',
-                }}
-              >
-                {/* פנייה עברית שנבחרה למדבקה באנגלית מודפסת מעל השם. */}
-                {printLanguage === 'en' && hasHebrewEnglishSalutation(englishSalutation) && buildNameLine(row, getPrintFlag, printLanguage, englishSalutation) && (
-                  <Typography
-                    variant={layout.nameVariant}
-                    sx={{ ...nameLineSx, mb: 0 }}
-                  >
-                    {englishSalutation}
-                  </Typography>
-                )}
+                  key={row.id || index}
+                  sx={{
+                    boxSizing: 'border-box',
+                    width: layout.width,
+                    height: layout.height,
+                    flexShrink: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                    p: 0.5,
+                    backgroundColor: '#ffffff',
+                    pageBreakInside: 'avoid',
+                    fontFamily: getAddressFontFamily(printLanguage, fontType, englishFontType),
+                    direction: printLanguage === 'en' ? 'ltr' : 'rtl',
+                  }}
+                >
+                  {/* פנייה עברית שנבחרה למדבקה באנגלית מודפסת מעל השם. */}
+                  {printLanguage === 'en' && hasHebrewEnglishSalutation(englishSalutation) && buildNameLine(row, getPrintFlag, printLanguage, englishSalutation) && (
+                    <Typography
+                      variant={layout.nameVariant}
+                      sx={{ ...nameLineSx, mb: 0 }}
+                    >
+                      {englishSalutation}
+                    </Typography>
+                  )}
 
-                {/* "לכבוד" בשורה נפרדת מעל השם, בצד שנבחר בחלון ההדפסה - על כל רוחב המדבקה,
+                  {/* "לכבוד" בשורה נפרדת מעל השם, בצד שנבחר בחלון ההדפסה - על כל רוחב המדבקה,
                     כדי שימין/שמאל יהיו ביחס למדבקה ולא רק לאורך השם */}
-                {greetingLine && (
-                  <Typography
-                    variant={layout.nameVariant}
-                    sx={{ ...nameLineSx, ...greetingInsetSx, mb: 0, alignSelf: 'stretch', textAlign: greetingTextAlign }}
-                  >
-                    {greetingLine}
-                  </Typography>
-                )}
+                  {greetingLine && (
+                    <Typography
+                      variant={layout.nameVariant}
+                      sx={{ ...nameLineSx, ...greetingInsetSx, mb: 0, alignSelf: 'stretch', textAlign: greetingTextAlign }}
+                    >
+                      {greetingLine}
+                    </Typography>
+                  )}
 
-                {/* שורת השם - רק אם יש בה בכלל תוכן לפי מה שסומן להדפסה */}
-                {nameLine && (
-                  <Typography
-                    variant={layout.nameVariant}
-                    sx={nameLineSx}
-                  >
-                    {nameLine}
-                  </Typography>
-                )}
+                  {/* שורת השם - רק אם יש בה בכלל תוכן לפי מה שסומן להדפסה */}
+                  {nameLine && (
+                    <Typography
+                      variant={layout.nameVariant}
+                      sx={nameLineSx}
+                    >
+                      {nameLine}
+                    </Typography>
+                  )}
 
-                {/* שורת הרחוב. אם בחרו בחלון ההדפסה "השאר שורה ריקה כשאין כתובת" ואין
+                  {/* שורת הרחוב. אם בחרו בחלון ההדפסה "השאר שורה ריקה כשאין כתובת" ואין
                     רחוב/מספר בית אבל יש עיר - משאירים במקומה שורה ריקה באותו גובה (רווח
                     קשיח, כדי שהשורה לא תתכווץ לאפס), כך שהעיר לא "קופצת" מיד מתחת לשם. בלי
                     עיר אין "בין השם לעיר", ולכן גם אין שורה ריקה. ורק אם רחוב/מספר בית בכלל
                     מסומנים להדפסה ב"ניהול עמודות" - כתובת שהוסתרה בכוונה היא לא "חסרה".
                     אם יש הערת כתובת, היא תופסת את מקום השורה הריקה */}
-                {(buildAddressLine1(row, getPrintFlag, printLanguage)
-                  || (emptyLineWhenNoAddress
-                    && (getPrintFlag('street') || getPrintFlag('houseNo'))
-                    && !buildAddressNoteLine(row, getPrintFlag)
-                    && buildAddressLine2(row, getPrintFlag))) && (
-                  <Typography
-                    variant={layout.addrVariant}
-                    sx={detailLineSx}
-                  >
-                    {buildAddressLine1(row, getPrintFlag, printLanguage) || ' '}
-                  </Typography>
-                )}
+                  {(buildAddressLine1(row, getPrintFlag, printLanguage)
+                    || (emptyLineWhenNoAddress
+                      && (getPrintFlag('street') || getPrintFlag('houseNo'))
+                      && !buildAddressNoteLine(row, getPrintFlag)
+                      && buildAddressLine2(row, getPrintFlag))) && (
+                      <Typography
+                        variant={layout.addrVariant}
+                        sx={detailLineSx}
+                      >
+                        {buildAddressLine1(row, getPrintFlag, printLanguage) || ' '}
+                      </Typography>
+                    )}
 
-                {/* הערת הכתובת - שורת כתובת נוספת בין הרחוב לעיר, בלי תווית */}
-                {buildAddressNoteLine(row, getPrintFlag) && (
-                  <Typography
-                    variant={layout.addrVariant}
-                    sx={detailLineSx}
-                  >
-                    {buildAddressNoteLine(row, getPrintFlag)}
-                  </Typography>
-                )}
-
-                {/* שורת העיר - מתחת לרחוב */}
-                {buildAddressLine2(row, getPrintFlag) && (
-                  <Typography
-                    variant={layout.addrVariant}
-                    sx={detailLineSx}
-                  >
-                    {buildAddressLine2(row, getPrintFlag)}
-                  </Typography>
-                )}
-
-                {/* שורת הארץ - רק לנמען מחוץ לישראל, מתחת לכל הכתובת */}
-                {buildCountryLine(row, getPrintFlag) && (
-                  <Typography
-                    variant={layout.addrVariant}
-                    sx={detailLineSx}
-                  >
-                    {buildCountryLine(row, getPrintFlag)}
-                  </Typography>
-                )}
-
-                {/* שדות נוספים - כל אחד בשורה משלו, רק אם סומן להדפסה ויש לו ערך */}
-                {EXTRA_PRINT_FIELDS.map(({ field, labels }) =>
-                  getPrintFlag(field) && row[field] ? (
+                  {/* הערת הכתובת - שורת כתובת נוספת בין הרחוב לעיר, בלי תווית */}
+                  {buildAddressNoteLine(row, getPrintFlag) && (
                     <Typography
-                      key={field}
                       variant={layout.addrVariant}
                       sx={detailLineSx}
                     >
-                      {labels[printLanguage] ?? labels.he}: {row[field]}
+                      {buildAddressNoteLine(row, getPrintFlag)}
                     </Typography>
-                  ) : null
-                )}
+                  )}
+
+                  {/* שורת העיר - מתחת לרחוב */}
+                  {buildAddressLine2(row, getPrintFlag) && (
+                    <Typography
+                      variant={layout.addrVariant}
+                      sx={detailLineSx}
+                    >
+                      {buildAddressLine2(row, getPrintFlag)}
+                    </Typography>
+                  )}
+
+                  {/* שורת הארץ - רק לנמען מחוץ לישראל, מתחת לכל הכתובת */}
+                  {buildCountryLine(row, getPrintFlag) && (
+                    <Typography
+                      variant={layout.addrVariant}
+                      sx={detailLineSx}
+                    >
+                      {buildCountryLine(row, getPrintFlag)}
+                    </Typography>
+                  )}
+
+                  {/* שדות נוספים - כל אחד בשורה משלו, רק אם סומן להדפסה ויש לו ערך */}
+                  {EXTRA_PRINT_FIELDS.map(({ field, labels }) =>
+                    getPrintFlag(field) && row[field] ? (
+                      <Typography
+                        key={field}
+                        variant={layout.addrVariant}
+                        sx={detailLineSx}
+                      >
+                        {labels[printLanguage] ?? labels.he}: {row[field]}
+                      </Typography>
+                    ) : null
+                  )}
                 </Box>
               );
             })}

@@ -16,7 +16,7 @@ import EnvelopePreview, { EnvelopeNotices, useEnvelopeOverflow } from '../compon
 import EnvelopeSheet, { countRecipientLines, createPrintFlagGetter } from '../components/EnvelopeSheet';
 import { FONT_SCALE_DEFAULT } from '../utils/labelSheetLayout';
 import { saveFontWeightForReturn } from '../utils/labelPrintSettings';
-import { detectPrintLanguage, getSavedSelectedRows, saveSelectedRows } from './PrintPreviewPage';
+import { detectPrintLanguage, getSavedPrintPreviewRows, saveSelectedRows } from './PrintPreviewPage';
 import { normalizeFontPair, normalizeLetterSpacing, printWhenFontsReady, resolveFontWeight } from '../fonts/fonts';
 
 const SHEET_CLASS = 'envelope-print-sheet';
@@ -61,7 +61,7 @@ export default function FoldedPrintPage({ product }) {
   // בלי עובי (כניסה ישירה לעמוד) - ברירת המחדל של סוג ההדפסה
   const fontWeight = resolveFontWeight(receivedFontWeight, product.printType);
 
-  const rows = selectedItems.length > 0 ? selectedItems : getSavedSelectedRows();
+  const rows = selectedItems.length > 0 ? selectedItems : getSavedPrintPreviewRows();
   const settings = state[product.stateKey] ?? product.loadSettings();
   const letterSpacing = normalizeLetterSpacing(receivedLetterSpacing);
   const textStyle = { fontType, englishFontType, fontScale, fontWeight, letterSpacing };
