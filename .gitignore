@@ -21,6 +21,12 @@ Thumbs.db
 *.swp
 *.swo
 
+# Recipient address data - real addresses, never commit (coded.csv from address-mapping, list exports)
+coded*.csv
+*.coded.csv
+רשימת מוזמנים*.xlsx
+רשימת מוזמנים*.csv
+
 # Logs
 *.log
 npm-debug.log*
