@@ -75,7 +75,13 @@ private final UserRepository userRepository;
         return updatePrintSettings(request, "envelopePrintSettings", 2000, User::setEnvelopePrintSettings);
     }
 
-    // משותף לשני סוגי ההדפסה. maxLength - אורך העמודה (ר' User): ערך ארוך יותר היה נכשל
+    // אותו דבר לחלון "הזמנות (ללא מעטפה)" - ר' User.invitationPrintSettings
+    @PutMapping("/invitation-print-settings")
+    public ResponseEntity<User> updateInvitationPrintSettings(@RequestBody Map<String, String> request) {
+        return updatePrintSettings(request, "invitationPrintSettings", 2000, User::setInvitationPrintSettings);
+    }
+
+    // משותף לכל סוגי ההדפסה. maxLength - אורך העמודה (ר' User): ערך ארוך יותר היה נכשל
     // רק בשמירה ל-DB ומחזיר 500 כללי; כאן הוא נדחה מראש כבקשה לא תקינה
     private ResponseEntity<User> updatePrintSettings(Map<String, String> request, String key, int maxLength,
                                                      BiConsumer<User, String> setter) {

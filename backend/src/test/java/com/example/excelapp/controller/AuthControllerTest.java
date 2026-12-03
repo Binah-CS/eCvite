@@ -255,6 +255,80 @@ class AuthControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    // ---------- PUT /api/auth/invitation-print-settings ----------
+
+    @Test
+    void updateInvitationPrintSettings_savesPerUser_withoutTouchingEnvelopeOrLabelSettings() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(buildValidUser("0505757575"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(buildValidUser("0505858585"))))
+                .andExpect(status().isOk());
+
+        String labelSettings = "{\"fontScale\":100}";
+        mockMvc.perform(put("/api/auth/label-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0505757575", "labelPrintSettings", labelSettings))))
+                .andExpect(status().isOk());
+        String envelopeSettings = "{\"fontScale\":130,\"envelope\":{\"sizeId\":\"c6\"}}";
+        mockMvc.perform(put("/api/auth/envelope-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0505757575", "envelopePrintSettings", envelopeSettings))))
+                .andExpect(status().isOk());
+
+        String settings = "{\"fontScale\":110,\"invitation\":{\"sizeId\":\"regular\",\"flapDepthMm\":40}}";
+        mockMvc.perform(put("/api/auth/invitation-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0505757575", "invitationPrintSettings", settings))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invitationPrintSettings").value(settings))
+                .andExpect(jsonPath("$.envelopePrintSettings").value(envelopeSettings))
+                .andExpect(jsonPath("$.labelPrintSettings").value(labelSettings));
+
+        User saved = userRepository.findByPhone("0505757575");
+        assertThat(saved.getInvitationPrintSettings()).isEqualTo(settings);
+        assertThat(saved.getEnvelopePrintSettings()).isEqualTo(envelopeSettings);
+        assertThat(saved.getLabelPrintSettings()).isEqualTo(labelSettings);
+        assertThat(userRepository.findByPhone("0505858585").getInvitationPrintSettings()).isNull();
+    }
+
+    @Test
+    void updateInvitationPrintSettings_upTo2000_ok_longer_returns400() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(buildValidUser("0505959595"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/auth/invitation-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0505959595", "invitationPrintSettings", "x".repeat(2000)))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/auth/invitation-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0505959595", "invitationPrintSettings", "y".repeat(2001)))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(userRepository.findByPhone("0505959595").getInvitationPrintSettings()).isEqualTo("x".repeat(2000));
+    }
+
+    @Test
+    void updateInvitationPrintSettings_unknownPhone_returns404() throws Exception {
+        mockMvc.perform(put("/api/auth/invitation-print-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "phone", "0590000005", "invitationPrintSettings", "{}"))))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void updateColumnPreferences_unknownPhone_returns404() throws Exception {
         mockMvc.perform(put("/api/auth/column-preferences")

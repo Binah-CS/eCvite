@@ -3,8 +3,8 @@
 // אותו חישוב בדיוק: כל בחירה נלקחת, לפי הסדר, מ-
 //   1. החזרה מהתצוגה המקדימה ("שינוי הגדרות הדפסה", ב-sessionStorage)
 //   2. הבחירה השמורה של סוג ההדפסה הנוכחי
-//   3. הבחירה השמורה של הסוג השני - כך שסוג שעוד לא הודפס אף פעם מתחיל ממה שהמשתמשת
-//      כבר בחרה בסוג השני
+//   3. הבחירה השמורה של הסוג השני (או של הסוגים האחרים, לפי הסדר) - כך שסוג שעוד לא הודפס
+//      אף פעם מתחיל ממה שהמשתמשת כבר בחרה בסוג אחר
 //   4. ברירת המחדל
 // לכל מפתח בנפרד, כך שגם שמירה ישנה שחסר בה מפתח (למשל letterSpacing) משלימה אותו נכון.
 // ערך לא תקין (כמו "printer1" מגרסה קודמת, או כתב שכבר לא ברשימה) מדולג.
@@ -59,9 +59,10 @@ function pick(sessionValue, sources, prefKey, isValid, fallback) {
 }
 
 // session - קורא מפתח מהחזרה מהתצוגה המקדימה (null = אין); primary / fallback - הבחירות
-// השמורות של הסוג הנוכחי ושל הסוג השני (אובייקט ריק אם אין)
+// השמורות של הסוג הנוכחי ושל הסוג השני (אובייקט ריק אם אין). fallback יכול להיות גם רשימה,
+// לפי הסדר - כשיש יותר משני סוגי הדפסה, כל אחד קובע מאיזה סוג הוא משלים קודם
 export function resolveInitialChoices({ session = () => null, primary = {}, fallback = {} } = {}) {
-  const sources = [primary, fallback];
+  const sources = [primary, ...(Array.isArray(fallback) ? fallback : [fallback])];
   const raw = Object.fromEntries(CHOICES.map(([key, sessionKey, isValid, defaultValue]) => {
     let sessionValue = null;
     try {

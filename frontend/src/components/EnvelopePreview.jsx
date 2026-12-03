@@ -75,38 +75,60 @@ export function useEnvelopeOverflow({ layout, senders, textOptions, content }) {
 
 // ההערות שמתחת למעטפה: גלישת השולח (לפי המצב), גלישת נמען, ושולח שני שלא מודפס - בפינה או
 // בלשונית משולשת (ר' getMaxSenders).
-// countRecipients: בעמוד ההדפסה ההודעה על הנמען אומרת בכמה מעטפות. בחלון יש נמען אחד
-export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipients = false }) {
+// countRecipients: בעמוד ההדפסה ההודעה על הנמען אומרת בכמה מעטפות. בחלון יש נמען אחד.
+// texts - הטקסטים של ההודעות. מוצר אחר (הזמנות) מעביר טקסטים משלו
+export const ENVELOPE_NOTICE_TEXTS = {
+  senderOverflow: MODAL_TEXTS.ENVELOPE_SENDER_OVERFLOW,
+  senderCornerOverflow: MODAL_TEXTS.ENVELOPE_SENDER_CORNER_OVERFLOW,
+  recipientOverflow: MODAL_TEXTS.ENVELOPE_RECIPIENT_OVERFLOW,
+  oneSenderCorner: MODAL_TEXTS.ENVELOPE_ONE_SENDER_NOTE,
+  oneSenderTriangular: MODAL_TEXTS.ENVELOPE_ONE_SENDER_TRIANGULAR_NOTE,
+};
+
+export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipients = false, texts = ENVELOPE_NOTICE_TEXTS }) {
   return (
     <>
       {overflow.sender && (
         <Alert severity="warning" sx={{ mt: 1 }}>
-          {layout?.senderMode === 'frontCorner' ? MODAL_TEXTS.ENVELOPE_SENDER_CORNER_OVERFLOW : MODAL_TEXTS.ENVELOPE_SENDER_OVERFLOW}
+          {layout?.senderMode === 'frontCorner' ? texts.senderCornerOverflow : texts.senderOverflow}
         </Alert>
       )}
       {overflow.recipients > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>
-          {MODAL_TEXTS.ENVELOPE_RECIPIENT_OVERFLOW(countRecipients ? overflow.recipients : null)}
+          {texts.recipientOverflow(countRecipients ? overflow.recipients : null)}
         </Alert>
+      )}
+      {/* רק בהזמנה: שולח בפינה ונמען שהוזזו עלולים לחפוף (textOverlap ב-invitationLayout) */}
+      {layout?.textOverlap && (
+        <Alert severity="warning" sx={{ mt: 1 }}>{MODAL_TEXTS.INVITATION_TEXT_OVERLAP}</Alert>
       )}
       {layout?.omittedSenderCount > 0 && (
         <Alert severity="info" sx={{ mt: 1 }}>
-          {layout.senderMode === 'frontCorner' ? MODAL_TEXTS.ENVELOPE_ONE_SENDER_NOTE : MODAL_TEXTS.ENVELOPE_ONE_SENDER_TRIANGULAR_NOTE}
+          {layout.senderMode === 'frontCorner' ? texts.oneSenderCorner : texts.oneSenderTriangular}
         </Alert>
       )}
     </>
   );
 }
 
+// הכיתובים של התצוגה. מוצר אחר שמשתמש באותה תצוגה (הזמנות) מעביר כיתובים משלו
+export const ENVELOPE_PREVIEW_CAPTIONS = {
+  open: MODAL_TEXTS.ENVELOPE_PREVIEW_OPEN,
+  single: MODAL_TEXTS.ENVELOPE_PREVIEW_SINGLE,
+  front: MODAL_TEXTS.ENVELOPE_PREVIEW_FRONT,
+  back: MODAL_TEXTS.ENVELOPE_PREVIEW_BACK,
+  invalid: MODAL_TEXTS.ENVELOPE_PREVIEW_INVALID,
+};
+
 // showNotices={false} כשמי שמציג את התצוגה מציג את ההערות בעצמו (עמוד ההדפסה), כדי
 // שלא יופיעו פעמיים
-export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true }) {
+export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS, noticeTexts = ENVELOPE_NOTICE_TEXTS }) {
   const [containerRef, overflow] = useEnvelopeOverflow({ layout, senders, textOptions, content: row });
 
   if (!layout) {
     return (
       <Box sx={{ width, flexShrink: 0 }}>
-        <Typography variant="body2" color="error">{MODAL_TEXTS.ENVELOPE_PREVIEW_INVALID}</Typography>
+        <Typography variant="body2" color="error">{captions.invalid}</Typography>
       </Box>
     );
   }
@@ -120,21 +142,21 @@ export default function EnvelopePreview({ layout, row, senders, textOptions, get
     <Box ref={containerRef} sx={{ width, flexShrink: 0, flexGrow: 0 }}>
       <Box sx={{ display: 'flex', gap: `${COLUMN_GAP_PX}px`, alignItems: 'flex-start' }}>
         <Box>
-          <Caption>{finishedViews ? MODAL_TEXTS.ENVELOPE_PREVIEW_OPEN : MODAL_TEXTS.ENVELOPE_PREVIEW_SINGLE}</Caption>
+          <Caption>{finishedViews ? captions.open : captions.single}</Caption>
           <ScaledSurface surface={layout.passes[0]} widthPx={mainWidth} sheetProps={sheetProps} />
         </Box>
         {finishedViews && (
           <Box>
-            <Caption>{MODAL_TEXTS.ENVELOPE_PREVIEW_FRONT}</Caption>
+            <Caption>{captions.front}</Caption>
             <ScaledSurface surface={finishedViews.front} widthPx={thumbnailWidth} sheetProps={sheetProps} />
             <Box sx={{ mt: 1 }}>
-              <Caption>{MODAL_TEXTS.ENVELOPE_PREVIEW_BACK}</Caption>
+              <Caption>{captions.back}</Caption>
               <ScaledSurface surface={finishedViews.back} widthPx={thumbnailWidth} sheetProps={sheetProps} />
             </Box>
           </Box>
         )}
       </Box>
-      {showNotices && <EnvelopeNotices layout={layout} overflow={overflow} />}
+      {showNotices && <EnvelopeNotices layout={layout} overflow={overflow} texts={noticeTexts} />}
     </Box>
   );
 }

@@ -115,6 +115,10 @@ const api = {
   updateEnvelopePrintSettings: (phone, envelopePrintSettings) =>
       apiClient.put('/auth/envelope-print-settings', { phone, envelopePrintSettings }),
 
+  // הגדרות חלון "הזמנות (ללא מעטפה)" של המשתמשת - נפרדות מאלה של המעטפות והמדבקות
+  updateInvitationPrintSettings: (phone, invitationPrintSettings) =>
+      apiClient.put('/auth/invitation-print-settings', { phone, invitationPrintSettings }),
+
   updateColumnPreferences: (phone, columnPreferences) =>
       apiClient.put('/auth/column-preferences', { phone, columnPreferences }),
 

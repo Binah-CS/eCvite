@@ -78,6 +78,16 @@ describe('initial print choices', () => {
     expect(choices.printer).toBe('office');
   });
 
+  test('a list of fallbacks is searched in order, after the current type', () => {
+    const choices = resolveInitialChoices({
+      primary: { printer: 'office' },
+      fallback: [{ printer: 'home', letterSpacing: 'bad' }, { letterSpacing: 'wider', fontScale: 120 }],
+    });
+    expect(choices.printer).toBe('office');
+    expect(choices.letterSpacing).toBe('wider');
+    expect(choices.fontScale).toBe(120);
+  });
+
   test('every return key is listed for clearing', () => {
     expect(RETURN_CHOICE_KEYS).toEqual(expect.arrayContaining([
       'savedFontType', 'savedFontScale', 'savedFontWeight', 'savedLetterSpacing', 'savedEnglishSalutation', 'savedGreetingAlign',

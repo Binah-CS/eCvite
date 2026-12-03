@@ -1,130 +1,51 @@
 // src/components/EnvelopeSettingsStep.jsx
 // החלק של המעטפה בחלון ההגדרות: גודל, הדפסת שולח, לשונית ופרטי שולח. הגדרות הכתב
 // והפנייה נשארות ב-PrintModal ומשותפות למדבקות. הרכיב לא שומר state משלו.
-import { Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, MenuItem, Radio, RadioGroup, Select, Stack, TextField, Typography } from '@mui/material';
+// בחירת הגודל (SizePicker) ופרטי השולחים (SendersEditor) משותפים למוצרים אחרים
+import { Box, Checkbox, FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { MODAL_TEXTS } from '../pages/HardCodePage';
 import {
-  CUSTOM_ENVELOPE_ID,
   ENVELOPE_SIZES,
-  createEmptySender,
-  getCustomSizeError,
   getDefaultFlapDepth,
   getSenderMode,
-  isSenderComplete,
   isValidFlapDepth,
   resolveEnvelopeDimensions,
 } from '../utils/envelopeFormats';
 import { getMaxSenders } from '../utils/envelopeLayout';
+import SizePicker from './SizePicker';
+import SendersEditor from './SendersEditor';
 
 const numberFromInput = (value) => (value === '' ? '' : Number(value));
 
-function SenderFields({ sender, index, canRemove, onChange, onRemove }) {
-  const field = (name, label, inputProps) => (
-    <TextField
-      fullWidth
-      size="small"
-      label={label}
-      value={sender[name]}
-      inputProps={inputProps}
-      onChange={(event) => onChange({ ...sender, [name]: event.target.value })}
-    />
-  );
-
-  return (
-    <Stack spacing={1}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <Typography variant="body2" fontWeight={600}>{MODAL_TEXTS.ENVELOPE_SENDER_TITLE(index)}</Typography>
-        {canRemove && <Button size="small" color="inherit" onClick={onRemove}>{MODAL_TEXTS.ENVELOPE_REMOVE_SENDER}</Button>}
-      </Stack>
-      {field('name', MODAL_TEXTS.ENVELOPE_SENDER_NAME)}
-      <Stack direction="row" spacing={1}>
-        {field('street', MODAL_TEXTS.ENVELOPE_SENDER_STREET)}
-        <Box sx={{ width: 110, flexShrink: 0 }}>{field('houseNo', MODAL_TEXTS.ENVELOPE_SENDER_HOUSE_NO)}</Box>
-      </Stack>
-      <Stack direction="row" spacing={1}>
-        {field('city', MODAL_TEXTS.ENVELOPE_SENDER_CITY)}
-        <Box sx={{ width: 130, flexShrink: 0 }}>{field('zip', MODAL_TEXTS.ENVELOPE_SENDER_ZIP)}</Box>
-      </Stack>
-      {field('country', MODAL_TEXTS.ENVELOPE_SENDER_COUNTRY)}
-      {!isSenderComplete(sender) && (
-        <Typography variant="caption" color="error">{MODAL_TEXTS.ENVELOPE_SENDER_INCOMPLETE}</Typography>
-      )}
-    </Stack>
-  );
-}
+const ENVELOPE_SIZE_TEXTS = {
+  labelId: 'envelope-size-label',
+  label: MODAL_TEXTS.ENVELOPE_SIZE_INPUT_LABEL,
+  custom: MODAL_TEXTS.ENVELOPE_SIZE_CUSTOM,
+  mmNote: MODAL_TEXTS.ENVELOPE_MM_NOTE,
+  width: MODAL_TEXTS.ENVELOPE_WIDTH,
+  height: MODAL_TEXTS.ENVELOPE_HEIGHT,
+  errors: MODAL_TEXTS.ENVELOPE_SIZE_ERRORS,
+  swap: MODAL_TEXTS.ENVELOPE_SWAP_SIZE,
+};
 
 export default function EnvelopeSettingsStep({ settings, onChange }) {
   const update = (patch) => onChange({ ...settings, ...patch });
   const dimensions = resolveEnvelopeDimensions(settings);
   const senderMode = getSenderMode(settings);
-  const maxSenders = getMaxSenders(settings);
   // שולחים מעבר למה שהמצב (או צורת הלשונית) מדפיס לא מוצגים, אבל גם לא נמחקים - הם חוזרים
   // במעבר ללשונית ישרה. ההודעה על כך מוצגת מתחת לתצוגה (EnvelopeNotices)
-  const visibleSenders = settings.senders.slice(0, maxSenders);
-  const isCustom = settings.sizeId === CUSTOM_ENVELOPE_ID;
-  // הסיבה המדויקת מוצגת מתחת לשדות. בכל סיבה resolveEnvelopeDimensions מחזיר null, ולכן
-  // התצוגה והכפתורים נחסמים בלי בדיקה נוספת כאן
-  const sizeError = isCustom ? getCustomSizeError(settings.customSize) : null;
-
-  const updateCustomSize = (field, value) => update({
-    customSize: { ...settings.customSize, [field]: numberFromInput(value) },
-  });
-  const updateSender = (index, sender) => update({
-    senders: settings.senders.map((current, i) => (i === index ? sender : current)),
-  });
+  const maxSenders = getMaxSenders(settings);
 
   return (
     <>
-      <FormControl fullWidth>
-        <InputLabel id="envelope-size-label">{MODAL_TEXTS.ENVELOPE_SIZE_INPUT_LABEL}</InputLabel>
-        <Select
-          labelId="envelope-size-label"
-          value={settings.sizeId}
-          label={MODAL_TEXTS.ENVELOPE_SIZE_INPUT_LABEL}
-          onChange={(event) => update({
-            sizeId: event.target.value,
-            flapDepthMm: getDefaultFlapDepth(event.target.value),
-          })}
-        >
-          {ENVELOPE_SIZES.map((size) => <MenuItem key={size.id} value={size.id}>{size.label}</MenuItem>)}
-          <MenuItem value={CUSTOM_ENVELOPE_ID}>{MODAL_TEXTS.ENVELOPE_SIZE_CUSTOM}</MenuItem>
-        </Select>
-      </FormControl>
-
-      {isCustom && (
-        <Stack spacing={1}>
-          <Typography variant="body2" color="text.secondary">{MODAL_TEXTS.ENVELOPE_MM_NOTE}</Typography>
-          {[
-            ['widthMm', MODAL_TEXTS.ENVELOPE_WIDTH],
-            ['heightMm', MODAL_TEXTS.ENVELOPE_HEIGHT],
-          ].map(([field, label]) => (
-            <TextField
-              key={field}
-              size="small"
-              type="number"
-              label={label}
-              inputProps={{ min: 0, step: 0.1 }}
-              value={settings.customSize[field]}
-              onChange={(event) => updateCustomSize(field, event.target.value)}
-            />
-          ))}
-          {sizeError && (
-            <Stack direction="row" alignItems="center" spacing={1}>
-              <Typography variant="caption" color="error">{MODAL_TEXTS.ENVELOPE_SIZE_ERRORS[sizeError]}</Typography>
-              {sizeError === 'swapped' && (
-                <Button
-                  size="small"
-                  onClick={() => update({
-                    customSize: { ...settings.customSize, widthMm: settings.customSize.heightMm, heightMm: settings.customSize.widthMm },
-                  })}
-                >
-                  {MODAL_TEXTS.ENVELOPE_SWAP_SIZE}
-                </Button>
-              )}
-            </Stack>
-          )}
-        </Stack>
-      )}
+      <SizePicker
+        sizes={ENVELOPE_SIZES}
+        sizeId={settings.sizeId}
+        customSize={settings.customSize}
+        texts={ENVELOPE_SIZE_TEXTS}
+        onSizeChange={(sizeId) => update({ sizeId, flapDepthMm: getDefaultFlapDepth(sizeId) })}
+        onCustomSizeChange={(customSize) => update({ customSize })}
+      />
 
       <FormControlLabel
         control={(
@@ -187,22 +108,7 @@ export default function EnvelopeSettingsStep({ settings, onChange }) {
             </>
           )}
 
-          {visibleSenders.map((sender, index) => (
-            <SenderFields
-              key={index}
-              sender={sender}
-              index={index}
-              canRemove={visibleSenders.length > 1}
-              onChange={(next) => updateSender(index, next)}
-              onRemove={() => update({ senders: settings.senders.filter((_, i) => i !== index) })}
-            />
-          ))}
-
-          {settings.senders.length < maxSenders && (
-            <Button size="small" onClick={() => update({ senders: [...settings.senders, createEmptySender()] })}>
-              {MODAL_TEXTS.ENVELOPE_ADD_SENDER}
-            </Button>
-          )}
+          <SendersEditor senders={settings.senders} maxSenders={maxSenders} onChange={(senders) => update({ senders })} />
         </Stack>
       )}
     </>

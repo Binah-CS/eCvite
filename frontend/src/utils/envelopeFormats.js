@@ -62,8 +62,9 @@ export function isKnownEnvelopeSize(sizeId) {
   return sizeId === CUSTOM_ENVELOPE_ID || ENVELOPE_SIZES.some((size) => size.id === sizeId);
 }
 
-export function getDefaultFlapDepth(sizeId) {
-  const size = ENVELOPE_SIZES.find((candidate) => candidate.id === sizeId);
+// sizes - טבלת הגדלים של המוצר (ברירת המחדל: מעטפות). לגודל מותאם - עומק ברירת המחדל
+export function getDefaultFlapDepth(sizeId, sizes = ENVELOPE_SIZES) {
+  const size = sizes.find((candidate) => candidate.id === sizeId);
   return size ? size.defaultFlapDepthMm : DEFAULT_CUSTOM_FLAP_DEPTH_MM;
 }
 
@@ -97,29 +98,43 @@ export const MIN_ENVELOPE_HEIGHT_MM = 80;
 export const MAX_ENVELOPE_WIDTH_MM = 350;
 export const MAX_ENVELOPE_HEIGHT_MM = 260;
 
-function isInSizeRange(widthMm, heightMm) {
-  return widthMm >= MIN_ENVELOPE_WIDTH_MM && widthMm <= MAX_ENVELOPE_WIDTH_MM
-    && heightMm >= MIN_ENVELOPE_HEIGHT_MM && heightMm <= MAX_ENVELOPE_HEIGHT_MM;
+// הטווח של המעטפות. מוצר אחר (הזמנות) מעביר טווח משלו לאותן פונקציות
+export const ENVELOPE_SIZE_LIMITS = {
+  minWidthMm: MIN_ENVELOPE_WIDTH_MM,
+  minHeightMm: MIN_ENVELOPE_HEIGHT_MM,
+  maxWidthMm: MAX_ENVELOPE_WIDTH_MM,
+  maxHeightMm: MAX_ENVELOPE_HEIGHT_MM,
+};
+
+function isInSizeRange(widthMm, heightMm, limits) {
+  return widthMm >= limits.minWidthMm && widthMm <= limits.maxWidthMm
+    && heightMm >= limits.minHeightMm && heightMm <= limits.maxHeightMm;
 }
 
 // הסיבה שהמידות המותאמות לא תקינות, או null. הלשונית על הצלע הארוכה, ולכן הרוחב צריך
 // להיות לפחות הגובה. swapped: אחרי החלפת הרוחב והגובה המידות היו תקינות
-export function getCustomSizeError(customSize) {
+export function getCustomSizeError(customSize, limits = ENVELOPE_SIZE_LIMITS) {
   const widthMm = toPositiveNumber(customSize?.widthMm);
   const heightMm = toPositiveNumber(customSize?.heightMm);
   if (!widthMm || !heightMm) return 'invalid';
-  if (heightMm > widthMm) return isInSizeRange(heightMm, widthMm) ? 'swapped' : 'portrait';
-  if (widthMm < MIN_ENVELOPE_WIDTH_MM || heightMm < MIN_ENVELOPE_HEIGHT_MM) return 'tooSmall';
-  if (widthMm > MAX_ENVELOPE_WIDTH_MM || heightMm > MAX_ENVELOPE_HEIGHT_MM) return 'tooLarge';
+  if (heightMm > widthMm) return isInSizeRange(heightMm, widthMm, limits) ? 'swapped' : 'portrait';
+  if (widthMm < limits.minWidthMm || heightMm < limits.minHeightMm) return 'tooSmall';
+  if (widthMm > limits.maxWidthMm || heightMm > limits.maxHeightMm) return 'tooLarge';
   return null;
 }
 
-// מידות המעטפה בפועל, או null אם המידות המותאמות לא תקינות (ר' getCustomSizeError)
-export function resolveEnvelopeDimensions({ sizeId, customSize } = {}) {
-  const size = ENVELOPE_SIZES.find((candidate) => candidate.id === sizeId);
+// המידות בפועל לפי טבלת גדלים (sizes) וטווח למידות מותאמות (limits), או null אם המידות
+// המותאמות לא תקינות. משותף לכל מה שנבחר מטבלת גדלים או במידות מותאמות
+export function resolveSizeDimensions({ sizeId, customSize } = {}, { sizes, limits }) {
+  const size = sizes.find((candidate) => candidate.id === sizeId);
   if (size) return { widthMm: size.widthMm, heightMm: size.heightMm };
-  if (sizeId !== CUSTOM_ENVELOPE_ID || getCustomSizeError(customSize)) return null;
+  if (sizeId !== CUSTOM_ENVELOPE_ID || getCustomSizeError(customSize, limits)) return null;
   return { widthMm: Number(customSize.widthMm), heightMm: Number(customSize.heightMm) };
+}
+
+// מידות המעטפה בפועל, או null אם המידות המותאמות לא תקינות (ר' getCustomSizeError)
+export function resolveEnvelopeDimensions(settings = {}) {
+  return resolveSizeDimensions(settings, { sizes: ENVELOPE_SIZES, limits: ENVELOPE_SIZE_LIMITS });
 }
 
 // הלשונית לא יכולה להיות עמוקה יותר מגובה המעטפה שעליה היא נסגרת

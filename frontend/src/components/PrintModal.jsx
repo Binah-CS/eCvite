@@ -7,14 +7,18 @@ import { useNavigate } from 'react-router-dom';
 import {
   MAX_ENGLISH_SALUTATION_LENGTH,
   loadEnvelopePrintSettings,
+  loadInvitationPrintSettings,
   loadLabelPrintSettings,
   saveEnvelopePrintSettings,
+  saveInvitationPrintSettings,
   saveLabelPrintSettings,
 } from '../utils/labelPrintSettings';
 import { RETURN_CHOICE_KEYS, clampEnglishSalutation, resolveInitialChoices } from '../utils/printChoices';
 import { orderLikeTable } from '../utils/printOrder';
 import EnvelopeSettingsStep from './EnvelopeSettingsStep';
-import EnvelopePreview from './EnvelopePreview';
+import InvitationSettingsStep from './InvitationSettingsStep';
+import EnvelopePreview, { ENVELOPE_NOTICE_TEXTS, ENVELOPE_PREVIEW_CAPTIONS } from './EnvelopePreview';
+import { INVITATION_NOTICE_TEXTS, INVITATION_PREVIEW_CAPTIONS } from './invitationTexts';
 import { countRecipientLines, createPrintFlagGetter } from './EnvelopeSheet';
 import { detectPrintLanguage } from '../pages/PrintPreviewPage';
 import {
@@ -25,6 +29,17 @@ import {
   normalizeEnvelopeFontScale,
 } from '../utils/envelopeLayout';
 import { SAVED_ENVELOPE_SETTINGS_KEY, loadInitialEnvelopeSettings, saveSenders, toStoredEnvelopeSettings } from '../utils/envelopePrintSettings';
+import {
+  SAVED_INVITATION_SETTINGS_KEY,
+  loadInitialInvitationSettings,
+  toStoredInvitationSettings,
+} from '../utils/invitationPrintSettings';
+import {
+  buildInvitationLayout,
+  getEffectiveInvitationFontScale,
+  getInvitationFontScaleRange,
+  isInvitationSettingsReady,
+} from '../utils/invitationLayout';
 import {
   DEFAULT_CUSTOM_LABEL_FORMAT,
   getCustomLabelLayout,
@@ -86,6 +101,35 @@ const CUSTOM_ENGLISH_SALUTATION = '__custom__';
 const PRESET_ENGLISH_SALUTATIONS = ['', 'To:', 'Dear'];
 const ENVELOPE_PREVIEW_WIDTH = PREVIEW_PANEL_WIDTH;
 const ENVELOPE_PREVIEW_SAMPLE_ROW = { man: 'ישראל', woman: 'שרה', lastName: 'ישראלי', street: 'הרצל', houseNo: '1', city: 'ירושלים' };
+
+// סוגי ההדפסה שנפרסים במנוע של המעטפות (envelopeLayout): מעטפות, והזמנות בלי מעטפה. לכל אחד
+// הפונקציות שלו לטווח הכתב, לכתב בפועל, למוכנות ולפריסה, ועמוד ההדפסה שלו. כל השאר בחלון
+// (כתב, פנייה, מדפסת, התצוגה) משותף להם
+const FOLDED_PRODUCTS = {
+  envelopes: {
+    fontRange: getEnvelopeFontScaleRange,
+    effectiveFontScale: getEffectiveEnvelopeFontScale,
+    isReady: isEnvelopeSettingsReady,
+    buildLayout: buildEnvelopeLayout,
+    path: '/print-envelopes',
+    stateKey: 'envelopeSettings',
+    stepTitle: MODAL_TEXTS.ENVELOPE_STEP_2_TITLE,
+    previewCaptions: ENVELOPE_PREVIEW_CAPTIONS,
+    noticeTexts: ENVELOPE_NOTICE_TEXTS,
+  },
+  invitations: {
+    fontRange: getInvitationFontScaleRange,
+    effectiveFontScale: getEffectiveInvitationFontScale,
+    isReady: isInvitationSettingsReady,
+    buildLayout: buildInvitationLayout,
+    path: '/print-invitations',
+    stateKey: 'invitationSettings',
+    stepTitle: MODAL_TEXTS.INVITATION_STEP_2_TITLE,
+    previewCaptions: INVITATION_PREVIEW_CAPTIONS,
+    noticeTexts: INVITATION_NOTICE_TEXTS,
+  },
+};
+const isFoldedType = (type) => Object.prototype.hasOwnProperty.call(FOLDED_PRODUCTS, type);
 
 // השם נשאר saveSelectedRows (מההתנהגות הקודמת) כדי לא לשנות את שורות הקריאה, שגם PR פתוח
 // אחר (#136) עורך - אבל היא שומרת את השורות שנשלחות לתצוגה המקדימה, לא את השורות שסומנו
@@ -206,23 +250,40 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // כשהחלון נטען. נשמר רק במעבר לתצוגה/להדפסה, שמוציא מהעמוד, ולכן העותק הזה לא מתיישן
   const [userLabelSettings] = useState(loadLabelPrintSettings);
   const [userEnvelopeSettings] = useState(loadEnvelopePrintSettings);
-  // הבחירות של סוג ההדפסה, והבחירות של הסוג השני כ-fallback לכל מפתח (ר' printChoices.js)
-  const savedChoicesFor = (type) => (type === 'envelopes'
-    ? { primary: userEnvelopeSettings, fallback: userLabelSettings }
-    : { primary: userLabelSettings, fallback: userEnvelopeSettings });
+  const [userInvitationSettings] = useState(loadInvitationPrintSettings);
+  // הבחירות של סוג ההדפסה, והבחירות של הסוג השני כ-fallback לכל מפתח (ר' printChoices.js).
+  // הזמנות: הבחירות השמורות של ההזמנות, ולכל מפתח שחסר - קודם מהמעטפות ואחר כך מהמדבקות
+  const savedChoicesFor = (type) => {
+    if (type === 'invitations') return { primary: userInvitationSettings, fallback: [userEnvelopeSettings, userLabelSettings] };
+    return type === 'envelopes'
+      ? { primary: userEnvelopeSettings, fallback: userLabelSettings }
+      : { primary: userLabelSettings, fallback: userEnvelopeSettings };
+  };
 
-  // חזרה מ"שינוי הגדרות הדפסה" בעמוד המעטפות. נקרא פעם אחת, לפני שהמפתחות נמחקים
-  const [returningToEnvelopes] = useState(() => sessionStorage.getItem('fromPreview') === 'true'
-    && sessionStorage.getItem('savedPrintType') === 'envelopes');
+  // חזרה מ"שינוי הגדרות הדפסה" בעמוד המעטפות או ההזמנות. נקרא פעם אחת, לפני שהמפתחות נמחקים.
+  // returningType: הסוג שחוזרים אליו, או null
+  const [returningType] = useState(() => {
+    if (sessionStorage.getItem('fromPreview') !== 'true') return null;
+    const type = sessionStorage.getItem('savedPrintType');
+    return isFoldedType(type) ? type : null;
+  });
+  const returningToEnvelopes = returningType === 'envelopes';
   // מה שנבחר לפני המעבר לתצוגה המקדימה, או הבחירה השמורה בשרת, או ברירות המחדל.
   // פרטי השולחים תמיד מהשמירה שלהם (ר' envelopePrintSettings.js)
   const [envelopeSettings, setEnvelopeSettings] = useState(
     () => loadInitialEnvelopeSettings({ returning: returningToEnvelopes, saved: userEnvelopeSettings.envelope }),
   );
+  // ההגדרות של ההזמנה: בחזרה מהתצוגה, או השמורות של ההזמנות, או - בפעם הראשונה - ברירות
+  // המחדל עם בחירות השולח מהמעטפות. השולחים - אותם שולחים שמורים כמו במעטפות (senderStore)
+  const [invitationSettings, setInvitationSettings] = useState(() => loadInitialInvitationSettings({
+    returning: returningType === 'invitations',
+    saved: userInvitationSettings.invitation,
+    savedEnvelope: userEnvelopeSettings.envelope,
+  }));
 
   // סוג ההדפסה שהבחירות שבחלון שייכות לו כרגע. בהתחלה מדבקות, או מעטפות בחזרה מעמוד
   // המעטפות. במעבר לסוג אחר בשלב 1 הבחירות מוחלפות (ר' switchChoicesTo)
-  const loadedTypeRef = useRef(returningToEnvelopes ? 'envelopes' : 'labels');
+  const loadedTypeRef = useRef(returningType ?? 'labels');
   // שינויים שלא נשמרו (לא עברו לתצוגה/להדפסה), לכל סוג - כדי שמעבר למעטפות וחזרה
   // למדבקות לא יאבד אותם. בזיכרון בלבד: לא נשמרים לשום מקום
   const choiceDraftsRef = useRef({});
@@ -261,7 +322,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // גודל הכתב מוגבל לפי סוג ההדפסה: במדבקות - עד המקסימום שנכנס בגודל המדבקה שנבחר (ר'
   // getMaxFontScale); במעטפות - הבחירה עצמה, בלי התקרה של המעטפה (היא מוחלת רק בחישוב,
   // ר' getEffectiveEnvelopeFontScale)
-  const fontScaleFor = (type, scale, size = labelSize, format = customFormat) => (type === 'envelopes'
+  const fontScaleFor = (type, scale, size = labelSize, format = customFormat) => (isFoldedType(type)
     ? normalizeEnvelopeFontScale(scale)
     : clampFontScale(scale, size, size === 'custom' ? getCustomLabelLayout(format)?.height : undefined));
 
@@ -310,7 +371,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // עצמה, או אחרי התנתקות) היה גובר בפעם הבאה על הבחירות השמורות של המשתמשת - או
   // אפילו עובר למשתמשת אחרת שמתחברת באותה לשונית
   useEffect(() => {
-    ['savedPrintType', SAVED_ENVELOPE_SETTINGS_KEY, 'savedLabelSize', 'savedCustomFormat', ...RETURN_CHOICE_KEYS]
+    ['savedPrintType', SAVED_ENVELOPE_SETTINGS_KEY, SAVED_INVITATION_SETTINGS_KEY, 'savedLabelSize', 'savedCustomFormat', ...RETURN_CHOICE_KEYS]
       .forEach((key) => sessionStorage.removeItem(key));
   }, []);
 
@@ -367,8 +428,12 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
     ));
   };
 
-  const [printType, setPrintType] = useState(returningToEnvelopes ? 'envelopes' : 'labels');
-  const isEnvelopes = printType === 'envelopes';
+  const [printType, setPrintType] = useState(returningType ?? 'labels');
+  // מעטפות או הזמנות: כל מה שמשותף להם בחלון. foldedProduct / foldedSettings - של הסוג שנבחר
+  const isFolded = isFoldedType(printType);
+  const isInvitations = printType === 'invitations';
+  const foldedProduct = isFolded ? FOLDED_PRODUCTS[printType] : null;
+  const foldedSettings = isInvitations ? invitationSettings : envelopeSettings;
   const effectiveFontWeight = resolveFontWeight(fontWeight, printType);
   // ההערה ליד ריווח האותיות: מושבת כשאף שפה לא מקבלת ריווח, הערה כשרק אחת לא מקבלת
   const spacingAvailability = getLetterSpacingAvailability(fontType, englishFontType);
@@ -384,74 +449,88 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   const envelopeTextOptions = { englishSalutation: selectedEnglishSalutation, emptyLineWhenNoAddress, greetingShow, greetingSeparateLine, greetingAlign };
   const envelopePrintFlag = createPrintFlagGetter();
   const envelopeRows = rowsToPrint.length > 0 ? rowsToPrint : [ENVELOPE_PREVIEW_SAMPLE_ROW];
-  const envelopeRecipientLines = isEnvelopes ? countRecipientLines(envelopeRows, envelopePrintFlag, envelopeTextOptions) : null;
-  const envelopeFontRange = isEnvelopes ? getEnvelopeFontScaleRange(envelopeSettings, envelopeRecipientLines) : null;
+  const envelopeRecipientLines = isFolded ? countRecipientLines(envelopeRows, envelopePrintFlag, envelopeTextOptions) : null;
+  const envelopeFontRange = isFolded ? foldedProduct.fontRange(foldedSettings, envelopeRecipientLines) : null;
 
   // אזהרה על הכתבים רק לפי השפות של הכתובות שבאמת יודפסו (detectPrintLanguage): הנמענים,
   // ובמעטפות עם שולח - גם השולחים (כמו ב-SenderText). בלי נמענים אין אזהרה
   const printedLanguages = new Set(rowsToPrint.map((row) => detectPrintLanguage(row, envelopePrintFlag)));
-  if (isEnvelopes && rowsToPrint.length > 0 && getSenderMode(envelopeSettings) !== 'none') {
-    envelopeSettings.senders
+  if (isFolded && rowsToPrint.length > 0 && getSenderMode(foldedSettings) !== 'none') {
+    foldedSettings.senders
       .filter((sender) => String(sender?.name ?? '').trim())
       .forEach((sender) => printedLanguages.add(detectPrintLanguage({ ...sender, display: sender.name }, () => true)));
   }
   const fontScriptWarning = getFontScriptWarning(fontType, englishFontType, [...printedLanguages]);
 
   const clampLabelFontScale = (scale) => clampFontScale(scale, labelSize, labelSize === 'custom' ? customLayout?.height : undefined);
-  const minCurrentFontScale = isEnvelopes ? envelopeFontRange.min : FONT_SCALE_MIN;
-  const maxCurrentFontScale = isEnvelopes
+  const minCurrentFontScale = isFolded ? envelopeFontRange.min : FONT_SCALE_MIN;
+  const maxCurrentFontScale = isFolded
     ? envelopeFontRange.max
     : getMaxFontScale(labelSize, labelSize === 'custom' ? customLayout?.height : undefined);
   // במעטפות fontScale הוא הבחירה, והמונה מציג את מה שבאמת מודפס: הבחירה בתוך הטווח של
   // המעטפה הנוכחית (גבולות ב-pt ומה שנכנס). כשהטווח משתנה, הכתב חוזר לבחירה. +/- זזים
   // מהגודל המוצג, כך שבחירה שמורה מתחת למינימום (למשל 70%) עולה כבר בלחיצה הראשונה.
   // במדבקות שני הערכים זהים
-  const displayedFontScale = isEnvelopes
-    ? getEffectiveEnvelopeFontScale(fontScale, envelopeSettings, envelopeRecipientLines)
+  const displayedFontScale = isFolded
+    ? foldedProduct.effectiveFontScale(fontScale, foldedSettings, envelopeRecipientLines)
     : fontScale;
   const stepFontScale = (delta) => setFontScale((s) => {
-    if (!isEnvelopes) return clampLabelFontScale(s + delta);
-    const next = getEffectiveEnvelopeFontScale(s, envelopeSettings, envelopeRecipientLines) + delta;
+    if (!isFolded) return clampLabelFontScale(s + delta);
+    const next = foldedProduct.effectiveFontScale(s, foldedSettings, envelopeRecipientLines) + delta;
     return Math.min(Math.max(next, envelopeFontRange.min), envelopeFontRange.max);
   });
 
-  const printDisabled = isEnvelopes
-    ? !isEnvelopeSettingsReady(envelopeSettings)
+  const printDisabled = isFolded
+    ? !foldedProduct.isReady(foldedSettings)
     : labelSize === 'large' || (labelSize === 'custom' && !customFormatValid);
 
   // שינוי מידות או מצב שולח לא נוגע בבחירת הכתב. מעטפה קטנה יותר מקטינה רק את הכתב בפועל,
   // וכך ערכים זמניים בזמן הקלדת המידות (למשל גובה 1) לא מאבדים את הבחירה
   const handleEnvelopeSettingsChange = (next) => {
-    if (next.senders !== envelopeSettings.senders) saveSenders(next.senders);
+    if (next.senders !== envelopeSettings.senders) {
+      saveSenders(next.senders);
+      setInvitationSettings((current) => ({ ...current, senders: next.senders }));
+    }
     setEnvelopeSettings(next);
+  };
+
+  // אותו דבר להזמנה. השולחים משותפים: שינוי כאן נשמר באותו מקום, ומגיע גם למעטפה
+  const handleInvitationSettingsChange = (next) => {
+    if (next.senders !== invitationSettings.senders) {
+      saveSenders(next.senders);
+      setEnvelopeSettings((current) => ({ ...current, senders: next.senders }));
+    }
+    setInvitationSettings(next);
   };
 
   const enterEnvelopeSettings = () => {
     setStep(2);
   };
 
-  // המעבר לעמוד המעטפות. הזרימה של המדבקות למטה לא עוברת כאן בכלל
-  const goToEnvelopes = (autoPrint) => {
+  // המעבר לעמוד המעטפות או ההזמנות. הזרימה של המדבקות למטה לא עוברת כאן בכלל
+  const goToFolded = (autoPrint) => {
     // כל הבחירות נזכרות כמו במדבקות, אבל בשדה של המעטפות - הבחירות של המדבקות לא משתנות.
-    // השולחים לא כאן (ר' toStoredEnvelopeSettings)
-    saveEnvelopePrintSettings({ ...currentChoices(), envelope: toStoredEnvelopeSettings(envelopeSettings) });
+    // ההזמנות נשמרות בשדה שלהן, כך ששינוי באחד לא משנה את השני. השולחים לא כאן (ר'
+    // toStoredEnvelopeSettings / toStoredInvitationSettings)
+    if (isInvitations) saveInvitationPrintSettings({ ...currentChoices(), invitation: toStoredInvitationSettings(invitationSettings) });
+    else saveEnvelopePrintSettings({ ...currentChoices(), envelope: toStoredEnvelopeSettings(envelopeSettings) });
     const textStyle = { fontType, englishFontType, fontScale, fontWeight: effectiveFontWeight, letterSpacing, emptyLineWhenNoAddress, greetingShow, greetingSeparateLine, greetingAlign };
     saveSelectedRows(rowsToPrint);
-    navigate('/print-envelopes', {
+    navigate(foldedProduct.path, {
       // fontWeightChoice: הבחירה עצמה (null = לא נבחר), כדי ש"שינוי הגדרות הדפסה" לא ישמור
       // את ברירת המחדל כאילו נבחרה (ר' saveFontWeightForReturn)
-      state: { selectedItems: rowsToPrint, envelopeSettings, ...textStyle, fontWeightChoice: fontWeight, printer, deliveryMethod, englishSalutation: selectedEnglishSalutation, autoPrint },
+      state: { selectedItems: rowsToPrint, [foldedProduct.stateKey]: foldedSettings, ...textStyle, fontWeightChoice: fontWeight, printer, deliveryMethod, englishSalutation: selectedEnglishSalutation, autoPrint },
     });
   };
 
   // פונקציה שמטפלת במעבר משלב 1 לשלב 2
   const handleNextStep = () => {
-    if (printType === 'labels' || printType === 'envelopes') switchChoicesTo(printType);
+    if (printType === 'labels' || isFolded) switchChoicesTo(printType);
     if (printType === 'labels') {
       // הכתב משותף, ואם קודם נבחר כתב גדול למעטפה הוא צריך להיכנס גם במדבקה
       setFontScale((current) => clampFontScale(current, labelSize, labelSize === 'custom' ? customLayout?.height : undefined));
       setStep(2);
-    } else if (printType === 'envelopes') {
+    } else if (isFolded) {
       enterEnvelopeSettings();
     } else {
       // 🌟 שימוש בפונקציית הטקסט הדינמית מהקבועים
@@ -460,8 +539,8 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   };
 
   const handlePrint = () => {
-    if (isEnvelopes) {
-      goToEnvelopes(true);
+    if (isFolded) {
+      goToFolded(true);
       sessionStorage.removeItem('fromPreview');
       sessionStorage.removeItem('savedEnglishSalutation');
       onClose();
@@ -484,14 +563,29 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   };
 
   const handlePreview = () => {
-    if (isEnvelopes) {
-      goToEnvelopes(false);
+    if (isFolded) {
+      goToFolded(false);
       return;
     }
     rememberChoices();
     saveSelectedRows(rowsToPrint);
     navigate('/print-preview', { state: { selectedItems: rowsToPrint, labelSize, customFormat, printer, fontType, englishFontType, deliveryMethod, fontScale, fontWeight: effectiveFontWeight, fontWeightChoice: fontWeight, englishSalutation: selectedEnglishSalutation, emptyLineWhenNoAddress, greetingShow, greetingSeparateLine, greetingAlign } });
   };
+
+  // הפריסה של התצוגה: לפי הנמען שמוצג (צד השולח בפינה והמיקום שלו), והכתב לפי כל הנמענים.
+  // בהזמנה ממנה גם ההיסטים שבאמת הוחלו, שמוצגים ליד החצים
+  const previewRow = envelopeRows[0];
+  const foldedPreviewLayout = isFolded && step === 2
+    ? foldedProduct.buildLayout(
+      foldedSettings,
+      { fontType, englishFontType, fontScale, fontWeight: effectiveFontWeight, letterSpacing },
+      {
+        recipientLanguage: detectPrintLanguage(previewRow, envelopePrintFlag),
+        recipientLines: countRecipientLines([previewRow], envelopePrintFlag, envelopeTextOptions),
+        runRecipientLines: envelopeRecipientLines,
+      },
+    )
+    : null;
 
   return (
     <>
@@ -502,12 +596,14 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
         {step === 1 && (
           <Box>
             <Typography variant="h6" mb={2}>{MODAL_TEXTS.STEP_1_TITLE}</Typography>
-            {/* שתי עמודות שוות: "מדבקות לחלוקה" בעמודה השנייה מול "מדבקות", ומעטפות ורשימות
-                מתחת ל"מדבקות". "מדבקות לחלוקה" עוד לא מחוברת להדפסה, כמו מעטפות ורשימות */}
+            {/* שתי עמודות שוות, נקראות לפי שורות: "מדבקות לחלוקה" מול "מדבקות", "הזמנות (ללא
+                מעטפה)" מול "מעטפות", ורשימות מתחת ל"מעטפות". "מדבקות לחלוקה" ורשימות עוד לא
+                מחוברות להדפסה */}
             <RadioGroup value={printType} onChange={(e) => setPrintType(e.target.value)} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
               <FormControlLabel value="labels" control={<Radio />} label={MODAL_TEXTS.LABEL_OPTION} />
               <FormControlLabel value="distributionLabels" control={<Radio />} label={MODAL_TEXTS.DISTRIBUTION_LABELS_OPTION} />
               <FormControlLabel value="envelopes" control={<Radio />} label={MODAL_TEXTS.ENVELOPES_OPTION} sx={{ gridColumn: 1 }} />
+              <FormControlLabel value="invitations" control={<Radio />} label={MODAL_TEXTS.INVITATIONS_OPTION} />
               <FormControlLabel value="lists" control={<Radio />} label={MODAL_TEXTS.LISTS_OPTION} sx={{ gridColumn: 1 }} />
             </RadioGroup>
             
@@ -521,7 +617,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
         {/* --- שלב 2: הגדרות מדבקה ומדפסת --- */}
         {step === 2 && (
           <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <Typography variant="h6" mb={3}>{isEnvelopes ? MODAL_TEXTS.ENVELOPE_STEP_2_TITLE : MODAL_TEXTS.STEP_2_TITLE}</Typography>
+            <Typography variant="h6" mb={3}>{isFolded ? foldedProduct.stepTitle : MODAL_TEXTS.STEP_2_TITLE}</Typography>
 
             {/* רק האזור הזה נגלל כשהאפשרויות לא נכנסות. pt - כדי שהתווית של השדה העליון
                 (שיושבת מעל המסגרת שלו) לא תיחתך בראש אזור הגלילה */}
@@ -590,9 +686,9 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
                   </RadioGroup>
                 </Stack>
 
-                {/* ריווח אותיות - רק במעטפות. מושבת כשכל הכתבים שנבחרו מחוברים, ועם הערה
+                {/* ריווח אותיות - רק במעטפות ובהזמנות. מושבת כשכל הכתבים שנבחרו מחוברים, ועם הערה
                     כשרק אחד מהם מחובר (הריווח נקבע לכל כתובת לפי הכתב של השפה שלה) */}
-                {isEnvelopes && (
+                {isFolded && (
                   <>
                     <Stack direction="row" alignItems="center" spacing={1}>
                       <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
@@ -677,10 +773,18 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
                   />
                 )}
 
-                {/* במעטפות מתחלף רק בלוק הגודל. הכתב, הפנייה והמדפסת משותפים */}
-                {isEnvelopes ? (
+                {/* במעטפות ובהזמנות מתחלף רק בלוק הגודל. הכתב, הפנייה והמדפסת משותפים */}
+                {isInvitations && (
+                  <InvitationSettingsStep
+                    settings={invitationSettings}
+                    onChange={handleInvitationSettingsChange}
+                    appliedOffsets={foldedPreviewLayout?.appliedOffsets}
+                  />
+                )}
+                {printType === 'envelopes' && (
                   <EnvelopeSettingsStep settings={envelopeSettings} onChange={handleEnvelopeSettingsChange} />
-                ) : (<>
+                )}
+                {!isFolded && (<>
                 <FormControl fullWidth>
                   <InputLabel id="size-label">{MODAL_TEXTS.SIZE_INPUT_LABEL}</InputLabel>
                   <Select
@@ -776,28 +880,18 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
 
               <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
 
-              {isEnvelopes ? (() => {
-                // הפריסה נבנית לפי הנמען שמוצג (צד השולח בפינה והמיקום שלו), והכתב לפי כל הנמענים
-                const previewRow = envelopeRows[0];
-                return (
-                  <EnvelopePreview
-                    width={ENVELOPE_PREVIEW_WIDTH}
-                    layout={buildEnvelopeLayout(
-                      envelopeSettings,
-                      { fontType, englishFontType, fontScale, fontWeight: effectiveFontWeight, letterSpacing },
-                      {
-                        recipientLanguage: detectPrintLanguage(previewRow, envelopePrintFlag),
-                        recipientLines: countRecipientLines([previewRow], envelopePrintFlag, envelopeTextOptions),
-                        runRecipientLines: envelopeRecipientLines,
-                      },
-                    )}
-                    row={previewRow}
-                    senders={envelopeSettings.senders}
-                    textOptions={envelopeTextOptions}
-                    getPrintFlag={envelopePrintFlag}
-                  />
-                );
-              })() : (
+              {isFolded ? (
+                <EnvelopePreview
+                  width={ENVELOPE_PREVIEW_WIDTH}
+                  layout={foldedPreviewLayout}
+                  row={previewRow}
+                  senders={foldedSettings.senders}
+                  textOptions={envelopeTextOptions}
+                  getPrintFlag={envelopePrintFlag}
+                  captions={foldedProduct.previewCaptions}
+                  noticeTexts={foldedProduct.noticeTexts}
+                />
+              ) : (
                 <LabelSheetPreview labelSize={labelSize} customFormat={customFormat} />
               )}
             </Stack>
