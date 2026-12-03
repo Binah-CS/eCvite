@@ -8,7 +8,7 @@
 //
 // הכול ב-style רגיל ולא ב-sx: מטמון ה-RTL של MUI הופך left/right ו-translate ב-sx (ר' EnvelopeSheet)
 import JsBarcode from 'jsbarcode';
-import { BARCODE_SPEC, MM_PER_PT } from '../utils/barcodeSpec';
+import { BARCODE_SPEC, MM_PER_PT, sanitizeShipmentPlacement } from '../utils/barcodeSpec';
 
 // הפסים כמחרוזת של 0/1 - כל תו הוא פס צר אחד (1 = שחור). null כשהערך לא ניתן לקידוד
 export function encodeBarcodeModules(value, format = BARCODE_SPEC.format) {
@@ -54,31 +54,49 @@ export function getShipmentUnitMinSize(modulesCount, spec = BARCODE_SPEC) {
 
 const normalizeDeg = (deg) => (((Number(deg) || 0) % 360) + 360) % 360;
 
-// המיקום של היחידה בתוך החלק שבו נמצא הנמען (panel: { x, y, width, height, rotationDeg }
-// בקואורדינטות הדף). "שמאל למטה" לפי כיוון הקריאה של הנמען: כשהחלק מסובב ב-180°, היחידה
-// מסתובבת איתו, והפינה היא ימין-למעלה הפיזי של החלק.
+// המיקום של היחידה בתוך החלק שבו נמצא הנמען (panel: { x, y, width, height, rotationDeg,
+// foldGapMm } בקואורדינטות הדף), בפינה שנבחרה (corner: top-right / top-left / bottom-right /
+// bottom-left) לפי כיוון הקריאה של הנמען. כשהחלק מסובב ב-180°, היחידה מסתובבת איתו, והפינה
+// הפיזית היא הנגדית. המרחקים (edgeSideMm, edgeTopMm / edgeBottomMm) נמדדים מהפינה שנבחרה.
+// offset - הזזה נוספת במ"מ בכיוון הקריאה (x חיובי = ימינה, y חיובי = למטה). היום תמיד 0.
 //
-// העוגן הוא הפינה השמאלית התחתונה של היחידה (בכיוון הקריאה), וממנו transform עם
-// transform-origin: 0 0 - בלי למדוד את היחידה:
-//   horizontal: translateY(-100%)  - היחידה עולה מהעוגן
-//   vertical:   rotate(-90deg)     - היחידה עומדת לאורך הקצה השמאלי, נקראת מלמטה למעלה
+// העוגן הוא הפינה של השטח שהיחידה תופסת, הצמודה לפינה שנבחרה. ממנו transform עם
+// transform-origin: 0 0, באחוזים מגודל היחידה עצמה - בלי למדוד אותה:
+//   horizontal: translate(0|-100%, 0|-100%)                      - שוכבת, מקבילה לנמען
+//   vertical:   rotate(-90deg) translate(0|-100%, 0|-100%)       - עומדת לאורך הקצה הצדדי
+//               שצמוד לפינה, ונקראת מלמטה למעלה (שורת השולח בצד שמאל של הפסים)
 // unitSize (לא חובה) - לחישוב השטח שהיחידה תופסת (footprint) ואם היא נכנסת בחלק.
 // מחזירה null לחלק בלי מידות או בסיבוב שאינו 0/180
-export function placeShipmentBarcode(panel, spec = BARCODE_SPEC, unitSize = null) {
+export function placeShipmentBarcode(panel, spec = BARCODE_SPEC, unitSize = null, placementChoice = {}) {
   if (!panel) return null;
   const rotation = normalizeDeg(panel.rotationDeg);
   if (rotation !== 0 && rotation !== 180) return null;
+  const { corner, offset } = sanitizeShipmentPlacement(placementChoice);
   const vertical = spec.orientation === 'vertical';
-  const { edgeSideMm: side, edgeBottomMm: bottom } = spec;
+  const top = corner.startsWith('top');
+  const right = corner.endsWith('right');
+  const { width: w, height: h } = panel;
 
+  // העוגן בכיוון הקריאה, ביחס לפינה השמאלית העליונה של החלק (כפי שקוראים אותו)
+  const reading = {
+    x: (right ? w - spec.edgeSideMm : spec.edgeSideMm) + offset.x,
+    y: (top ? spec.edgeTopMm : h - spec.edgeBottomMm) + offset.y,
+  };
+  // ובקואורדינטות הדף: בחלק הפוך הכיוונים משתקפים
   const anchor = rotation === 0
-    ? { x: panel.x + side, y: panel.y + panel.height - bottom }
-    : { x: panel.x + panel.width - side, y: panel.y + bottom };
+    ? { x: panel.x + reading.x, y: panel.y + reading.y }
+    : { x: panel.x + w - reading.x, y: panel.y + h - reading.y };
+
+  const pct = (flag) => (flag ? '-100%' : '0');
   const transforms = [];
   if (rotation === 180) transforms.push('rotate(180deg)');
-  transforms.push(vertical ? 'rotate(-90deg)' : 'translateY(-100%)');
+  // אחרי rotate(-90deg): ההזזה לאורך היחידה קובעת את הגובה בדף, וההזזה לרוחבה את הצד
+  transforms.push(vertical
+    ? `rotate(-90deg) translate(${pct(top)}, ${pct(right)})`
+    : `translate(${pct(right)}, ${pct(!top)})`);
 
   const placement = {
+    corner,
     style: {
       position: 'absolute',
       left: mm(anchor.x),
@@ -94,12 +112,15 @@ export function placeShipmentBarcode(panel, spec = BARCODE_SPEC, unitSize = null
   // השטח בכיוון הקריאה (מסובב ב-90° - הרוחב והגובה מתחלפים), ואז בקואורדינטות הדף
   const width = vertical ? unitSize.heightMm : unitSize.widthMm;
   const height = vertical ? unitSize.widthMm : unitSize.heightMm;
+  const readingRect = { x: right ? reading.x - width : reading.x, y: top ? reading.y : reading.y - height };
   placement.footprint = rotation === 0
-    ? { x: anchor.x, y: anchor.y - height, width, height }
-    : { x: anchor.x - width, y: anchor.y, width, height };
+    ? { x: panel.x + readingRect.x, y: panel.y + readingRect.y, width, height }
+    : { x: panel.x + w - readingRect.x - width, y: panel.y + h - readingRect.y - height, width, height };
   // בחלק שנגמר בקווי קיפול (הזמנה) - לא קרוב לקו יותר ממרווח הקיפול, למעלה ולמטה
   const fold = panel.foldGapMm ?? 0;
-  placement.fits = side + width <= panel.width && bottom >= fold && bottom + height <= panel.height - fold;
+  const EPS = 1e-9;
+  placement.fits = readingRect.x >= -EPS && readingRect.x + width <= w + EPS
+    && readingRect.y >= fold - EPS && readingRect.y + height <= h - fold + EPS;
   return placement;
 }
 
@@ -110,7 +131,7 @@ export function shipmentSafeArea(panel) {
   return { x: panel.x, y: panel.y + fold, width: panel.width, height: Math.max(0, panel.height - 2 * fold) };
 }
 
-// ---- בדיקה ב-DOM: חפיפה עם טקסט הנמען, ויציאה מהחלק ----
+// ---- בדיקה ב-DOM: חפיפה עם טקסט הנמען או השולח, ויציאה מהחלק ----
 
 const TOLERANCE_PX = 0.5;
 const isEmptyRect = (rect) => !rect || rect.width <= 0 || rect.height <= 0;
@@ -122,20 +143,23 @@ const insideRect = (inner, outer) => isEmptyRect(inner) || isEmptyRect(outer) ||
   && inner.top >= outer.top - TOLERANCE_PX && inner.bottom <= outer.bottom + TOLERANCE_PX
 );
 
-// items: [{ unit, area, texts: [rect] }] (מלבנים של getBoundingClientRect). מחזירה בכמה דפים
-// היחידה חופפת לטקסט הנמען, ובכמה היא יוצאת מהשטח המותר. מלבן ריק (לא צויר) לא נספר
+export const NO_SHIPMENT_ISSUES = Object.freeze({ overlap: 0, senderOverlap: 0, outside: 0 });
+
+// items: [{ unit, area, texts: [rect], senderTexts: [rect] }] (מלבנים של getBoundingClientRect).
+// מחזירה בכמה דפים היחידה חופפת לטקסט הנמען, בכמה לטקסט השולח (בפינה), ובכמה היא יוצאת
+// מהשטח המותר. מלבן ריק (לא צויר) לא נספר. כולן אזהרות בלבד - היחידה לא זזה
 export function findShipmentIssues(items) {
-  return (items ?? []).reduce((issues, { unit, area, texts = [] }) => ({
+  return (items ?? []).reduce((issues, { unit, area, texts = [], senderTexts = [] }) => ({
     overlap: issues.overlap + (texts.some((text) => overlapsRect(unit, text)) ? 1 : 0),
+    senderOverlap: issues.senderOverlap + (senderTexts.some((text) => overlapsRect(unit, text)) ? 1 : 0),
     outside: issues.outside + (insideRect(unit, area) ? 0 : 1),
-  }), { overlap: 0, outside: 0 });
+  }), { ...NO_SHIPMENT_ISSUES });
 }
 
-// הטקסט בפועל של כל שורת נמען (לא תיבת השורה, שרוחבה כרוחב כל החזית)
-function textRects(sheet) {
-  const content = sheet.querySelector('[data-envelope-recipient-content]');
-  if (!content || typeof document.createRange !== 'function') return [];
-  return Array.from(content.children).map((line) => {
+// הטקסט בפועל של כל שורה (לא תיבת השורה, שרוחבה כרוחב כל החזית)
+function textRects(sheet, contentSelector) {
+  if (typeof document.createRange !== 'function') return [];
+  return Array.from(sheet.querySelectorAll(contentSelector)).flatMap((content) => Array.from(content.children)).map((line) => {
     const range = document.createRange();
     range.selectNodeContents(line);
     return typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
@@ -144,13 +168,14 @@ function textRects(sheet) {
 
 // מודדת את כל היחידות בתוך container (עמוד ההדפסה). getBoundingClientRect כולל סיבובים
 export function measureShipmentIssues(container) {
-  if (!container) return { overlap: 0, outside: 0 };
+  if (!container) return { ...NO_SHIPMENT_ISSUES };
   const items = Array.from(container.querySelectorAll('[data-shipment-barcode]')).map((unit) => {
     const sheet = unit.parentElement;
     return {
       unit: unit.getBoundingClientRect(),
       area: sheet.querySelector('[data-shipment-area]')?.getBoundingClientRect() ?? null,
-      texts: textRects(sheet),
+      texts: textRects(sheet, '[data-envelope-recipient-content]'),
+      senderTexts: textRects(sheet, '[data-envelope-sender-content]'),
     };
   });
   return findShipmentIssues(items);

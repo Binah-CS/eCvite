@@ -21,14 +21,36 @@ export const CODE_PT = 6; // קוד הכתובת (coded_address)
 export const TEXT_LINE_HEIGHT = 1.2;
 export const TEXT_FONT_FAMILY = 'Arial, "Helvetica Neue", Helvetica, sans-serif';
 
-// המיקום: הפינה השמאלית התחתונה של החלק שבו נמצא הנמען, לפי כיוון הקריאה של הנמען.
-// המרחקים נמדדים מקצוות החלק (לא הדף), והמרחק התחתון לא קטן ממרווח הקיפול
+// המיקום: פינה של החלק שבו נמצא הנמען, לפי כיוון הקריאה של הנמען. הפינה נבחרת בחלון
+// ההדפסה (ר' resolveShipmentPlacement); בלי בחירה שמורה - ימין למעלה. המרחקים נמדדים
+// מקצוות החלק (לא הדף) בפינה שנבחרה, ובהזמנה לא קטנים ממרווח הקיפול
+export const BARCODE_CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
+export const DEFAULT_BARCODE_CORNER = 'top-right';
+export const EDGE_TOP_MM = 5;
 export const EDGE_BOTTOM_MM = 5;
 export const EDGE_SIDE_MM = 5;
 
-// 'horizontal' - שוכב, מקביל לטקסט הנמען. 'vertical' - עומד לאורך הקצה השמאלי (נקרא
-// מלמטה למעלה); כל היחידה - שולח, פסים, מספר וקוד - מסתובבת יחד
+// 'horizontal' - שוכב, מקביל לטקסט הנמען. 'vertical' - עומד לאורך הקצה הצדדי שצמוד לפינה
+// (נקרא מלמטה למעלה); כל היחידה - שולח, פסים, מספר וקוד - מסתובבת יחד
 export const ORIENTATION = 'horizontal';
+
+// הכלי פעיל רק כשהדגל המקומי דלוק (frontend/.env.local, לא בגיט). המקום היחיד שבודק אותו -
+// גם עמוד ההדפסה וגם בחירת הפינה בחלון ההגדרות
+export function isBarcodeFeatureEnabled() {
+  return process.env.REACT_APP_ENABLE_BARCODES === 'true';
+}
+
+// הבחירה השמורה בהגדרות המוצר (settings.shipmentBarcode). פינה לא מוכרת או חסרה - ימין
+// למעלה. offset - שמור להזזה עתידית במ"מ (OffsetControl), בכיוון הקריאה של הנמען
+export function sanitizeShipmentPlacement(raw) {
+  const corner = BARCODE_CORNERS.includes(raw?.corner) ? raw.corner : DEFAULT_BARCODE_CORNER;
+  const axis = (value) => (Number.isFinite(Number(value)) && value !== '' && value !== null ? Number(value) : 0);
+  return { corner, offset: { x: axis(raw?.offset?.x), y: axis(raw?.offset?.y) } };
+}
+
+export function resolveShipmentPlacement(settings) {
+  return sanitizeShipmentPlacement(settings?.shipmentBarcode);
+}
 
 export const BARCODE_SPEC = Object.freeze({
   format: BARCODE_FORMAT,
@@ -42,6 +64,7 @@ export const BARCODE_SPEC = Object.freeze({
   codePt: CODE_PT,
   lineHeight: TEXT_LINE_HEIGHT,
   fontFamily: TEXT_FONT_FAMILY,
+  edgeTopMm: EDGE_TOP_MM,
   edgeBottomMm: EDGE_BOTTOM_MM,
   edgeSideMm: EDGE_SIDE_MM,
   orientation: ORIENTATION,

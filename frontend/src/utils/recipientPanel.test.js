@@ -70,7 +70,9 @@ describe('invitation: only the front panel, between the two folds', () => {
       expect(placement.fits).toBe(true);
       expect(footprint.y).toBeGreaterThanOrEqual(panel.y + FOLD_GAP_MM);
       expect(footprint.y + footprint.height).toBeLessThanOrEqual(panel.y + panel.height - FOLD_GAP_MM);
-      expect(footprint.x).toBeCloseTo(BARCODE_SPEC.edgeSideMm, 6);
+      // ברירת המחדל: ימין למעלה
+      expect(footprint.x + footprint.width).toBeCloseTo(panel.width - BARCODE_SPEC.edgeSideMm, 6);
+      expect(footprint.y).toBeCloseTo(panel.y + BARCODE_SPEC.edgeTopMm, 6);
     });
   });
 
@@ -78,5 +80,86 @@ describe('invitation: only the front panel, between the two folds', () => {
     const plain = buildInvitationLayout(settings(), textStyle).passes[0].recipientPanel;
     const moved = buildInvitationLayout(settings({ recipientOffset: { x: 10, y: 10 } }), textStyle).passes[0].recipientPanel;
     expect(moved).toEqual(plain);
+  });
+});
+
+// ---- הברקוד בכל ארבע הפינות, בשני הכיוונים ----
+
+const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
+const CASES = CORNERS.flatMap((corner) => ['horizontal', 'vertical'].map((orientation) => [corner, orientation]));
+const unitSize = getShipmentUnitMinSize(101);
+const footprintOn = (panel, corner, orientation) => placeShipmentBarcode(panel, { ...BARCODE_SPEC, orientation }, unitSize, { corner });
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+describe('invitation: the barcode stays on the front in every corner and orientation', () => {
+  const s = { ...createDefaultInvitationSettings(), senders: [sender] };
+  const layout = buildInvitationLayout(s, textStyle);
+  const { widthMm: W, heightMm: H } = resolveInvitationDimensions(s);
+  const tab = Number(s.flapDepthMm);
+  const sheetHeight = getOpenSheetSize(s).heightMm;
+  const tabArea = { x: 0, y: 0, width: W, height: tab };
+  const innerArea = { x: 0, y: tab + H, width: W, height: sheetHeight - tab - H };
+
+  test.each(CASES)('%s, %s: open sheet - not on the tab, not on the inner panel, clear of both folds', (corner, orientation) => {
+    const placement = footprintOn(layout.passes[0].recipientPanel, corner, orientation);
+    const { footprint } = placement;
+    expect(placement.fits).toBe(true);
+    expect(overlaps(footprint, tabArea)).toBe(false);
+    expect(overlaps(footprint, innerArea)).toBe(false);
+    expect(footprint.y).toBeGreaterThanOrEqual(tab + FOLD_GAP_MM);
+    expect(footprint.y + footprint.height).toBeLessThanOrEqual(tab + H - FOLD_GAP_MM);
+  });
+
+  test.each(CASES)('%s, %s: folded invitation - on the front view only, clear of both folds', (corner, orientation) => {
+    const { front, back } = layout.finishedViews;
+    const { footprint, fits } = footprintOn(front.recipientPanel, corner, orientation);
+    expect(fits).toBe(true);
+    expect(footprint.x).toBeGreaterThanOrEqual(0);
+    expect(footprint.x + footprint.width).toBeLessThanOrEqual(W);
+    expect(footprint.y).toBeGreaterThanOrEqual(FOLD_GAP_MM);
+    expect(footprint.y + footprint.height).toBeLessThanOrEqual(H - FOLD_GAP_MM);
+    // הלשונית והחלק הפנימי נמצאים בגב המקופל - ולגב אין חלק של נמען, ולכן אין עליו ברקוד
+    expect(back.recipientPanel).toBeUndefined();
+  });
+
+  test.each(CORNERS)('%s: the open sheet and the folded front put the barcode in the same place on the front', (corner) => {
+    const open = footprintOn(layout.passes[0].recipientPanel, corner, 'horizontal').footprint;
+    const folded = footprintOn(layout.finishedViews.front.recipientPanel, corner, 'horizontal').footprint;
+    expect(open.x).toBeCloseTo(folded.x, 6);
+    expect(open.y - tab).toBeCloseTo(folded.y, 6);
+  });
+});
+
+describe('envelope: the barcode stays on the front in every corner and orientation', () => {
+  test.each(Object.keys(MODES).flatMap((mode) => CASES.map((c) => [mode, ...c])))('%s, %s, %s', (mode, corner, orientation) => {
+    const layout = buildEnvelopeLayout({ ...createDefaultEnvelopeSettings(), senders: [sender], ...MODES[mode] }, textStyle);
+    const panel = layout.passes[0].recipientPanel;
+    const { footprint, fits } = footprintOn(panel, corner, orientation);
+    expect(fits).toBe(true);
+    expect(footprint.y).toBeGreaterThanOrEqual(panel.y);
+    expect(footprint.y + footprint.height).toBeLessThanOrEqual(panel.y + panel.height);
+    expect(footprint.x).toBeGreaterThanOrEqual(0);
+    expect(footprint.x + footprint.width).toBeLessThanOrEqual(panel.width);
+  });
+});
+
+describe('a sender in the corner and a barcode in the same corner overlap (a warning only)', () => {
+  const corner = (cornerSide) => ({ printSender: true, senderPlacement: 'frontCorner', cornerSide });
+
+  test.each([
+    ['invitation', (o) => buildInvitationLayout({ ...createDefaultInvitationSettings(), senders: [sender], ...o }, textStyle)],
+    ['envelope', (o) => buildEnvelopeLayout({ ...createDefaultEnvelopeSettings(), senders: [sender], ...o }, textStyle)],
+  ])('%s: sender right -> top-right overlaps, bottom-right and top-left do not', (product, build) => {
+    const layout = build(corner('right'));
+    const pass = layout.passes[0];
+    const senderRect = pass.blocks.find((block) => block.role === 'senders').rect;
+    expect(overlaps(footprintOn(pass.recipientPanel, 'top-right', 'horizontal').footprint, senderRect)).toBe(true);
+    expect(overlaps(footprintOn(pass.recipientPanel, 'bottom-right', 'horizontal').footprint, senderRect)).toBe(false);
+    expect(overlaps(footprintOn(pass.recipientPanel, 'top-left', 'horizontal').footprint, senderRect)).toBe(false);
+    // ובשולח משמאל - הפוך
+    const left = build(corner('left')).passes[0];
+    const leftRect = left.blocks.find((block) => block.role === 'senders').rect;
+    expect(overlaps(footprintOn(left.recipientPanel, 'top-left', 'horizontal').footprint, leftRect)).toBe(true);
+    expect(overlaps(footprintOn(left.recipientPanel, 'top-right', 'horizontal').footprint, leftRect)).toBe(false);
   });
 });

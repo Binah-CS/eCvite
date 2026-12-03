@@ -242,9 +242,11 @@ function Guides({ surface }) {
 }
 
 // ברקוד המשלוח - רק כשיש לנמען ברקוד (shipment, מ-lookupShipmentBarcode) וגם למשטח יש חלק
-// של נמען (recipientPanel; לגב אין). לצדו מלבן שקוף של השטח המותר, למדידה (ר' measureShipmentIssues)
+// של נמען (recipientPanel; לגב אין). shipment.placement - הפינה (וההזזה) שנבחרו בהגדרות
+// (resolveShipmentPlacement); בלעדיה - ימין למעלה. לצדו מלבן שקוף של השטח המותר, למדידה
+// (ר' measureShipmentIssues)
 function ShipmentLayer({ panel, shipment }) {
-  const placement = placeShipmentBarcode(panel);
+  const placement = placeShipmentBarcode(panel, undefined, null, shipment.placement);
   if (!placement) return null;
   return (
     <>

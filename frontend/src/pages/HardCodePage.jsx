@@ -195,6 +195,15 @@ export const MODAL_TEXTS = {
   BARCODE_ADDRESS_CHANGED: (count) => `${count} נמענים — הכתובת השתנתה מאז הקידוד, מומלץ לייצא ולהריץ שוב`,
   BARCODE_NO_ADDRESS_COLUMNS: "לא נמצאו עמודות כתובת בקובץ — הברקוד יודפס, בלי שורת קוד הכתובת.",
   BARCODE_OVERLAP: (count) => `ב-${count} דפים הברקוד חופף לכתובת הנמען. כדאי להזיז את הנמען או להקטין את הכתב.`,
+  BARCODE_SENDER_OVERLAP: (count) => `ב-${count} דפים הברקוד חופף לשולח. כדאי לבחור פינה אחרת לברקוד או להזיז את השולח.`,
+  BARCODE_CORNER_LABEL: "מיקום הברקוד",
+  BARCODE_CORNER_INFO: "הפינה של החזית (בכיוון הקריאה של כתובת הנמען) שבה יודפס ברקוד המשלוח.",
+  BARCODE_CORNERS: {
+    'top-right': "ימין למעלה",
+    'top-left': "שמאל למעלה",
+    'bottom-right': "ימין למטה",
+    'bottom-left': "שמאל למטה",
+  },
   BARCODE_OUTSIDE: (count) => `ב-${count} דפים הברקוד לא נכנס בחלק של הנמען (או קרוב מדי לקו קיפול). כדאי לשנות את המרחקים ב-barcodeSpec.js.`,
   BARCODE_PRINT_SCALE_HINT: "ברקודים: בחלון ההדפסה יש לבחור קנה מידה 100% / ברירת מחדל (לא \"התאם לדף\"), ושוליים: ללא.",
 

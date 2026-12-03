@@ -17,14 +17,14 @@ import {
   summarizeForRows,
 } from '../utils/barcodeStore';
 import { getExcelColumns } from '../services/excelColumnsCache';
-import { measureShipmentIssues } from './ShipmentBarcode';
+import { NO_SHIPMENT_ISSUES, measureShipmentIssues } from './ShipmentBarcode';
+import { isBarcodeFeatureEnabled } from '../utils/barcodeSpec';
 import { MODAL_TEXTS } from '../pages/HardCodePage';
 
-const NO_ISSUES = { overlap: 0, outside: 0 };
 const INVALID_EXAMPLES = 5;
 
 export function isShipmentBarcodeEnabled(product) {
-  return Boolean(product?.showBarcodes) && process.env.REACT_APP_ENABLE_BARCODES === 'true';
+  return Boolean(product?.showBarcodes) && isBarcodeFeatureEnabled();
 }
 
 function readFileText(file) {
@@ -36,26 +36,30 @@ function readFileText(file) {
   });
 }
 
+const sameIssues = (a, b) => Object.keys(NO_SHIPMENT_ISSUES).every((key) => a[key] === b[key]);
+
 // המצב של הברקודים בעמוד. containerRef - הדפים עצמם, כדי למדוד חפיפה ויציאה מהחלק.
-// layout ו-rows - כדי למדוד מחדש כשהם משתנים
-export function useShipmentBarcodes({ enabled, rows, containerRef, layout }) {
+// layout, rows ו-placement - כדי למדוד מחדש כשהם משתנים. placement - הפינה שנבחרה
+// (resolveShipmentPlacement), ועוברת לכל דף יחד עם הברקוד
+export function useShipmentBarcodes({ enabled, rows, containerRef, layout, placement = null }) {
   const [store, setStore] = useState(() => (enabled ? loadBarcodeStore() : null));
   const [report, setReport] = useState(null);
-  const [issues, setIssues] = useState(NO_ISSUES);
+  const [issues, setIssues] = useState(NO_SHIPMENT_ISSUES);
   const active = enabled && Boolean(store);
+  const placementKey = JSON.stringify(placement ?? null);
 
   useLayoutEffect(() => {
     let cancelled = false;
     const measure = () => {
       if (cancelled) return;
-      const next = active ? measureShipmentIssues(containerRef.current) : NO_ISSUES;
-      setIssues((current) => (current.overlap === next.overlap && current.outside === next.outside ? current : next));
+      const next = active ? measureShipmentIssues(containerRef.current) : NO_SHIPMENT_ISSUES;
+      setIssues((current) => (sameIssues(current, next) ? current : next));
     };
     measure();
     // הכתב משפיע על רוחב השורות - מודדים שוב כשהכתבים נטענו
     document.fonts?.ready?.then(measure).catch(() => {});
     return () => { cancelled = true; };
-  }, [active, store, rows, layout, containerRef]);
+  }, [active, store, rows, layout, containerRef, placementKey]);
 
   const loadFile = async (file) => {
     if (!file) return;
@@ -100,7 +104,10 @@ export function useShipmentBarcodes({ enabled, rows, containerRef, layout }) {
     report,
     issues,
     summary: active ? summarizeForRows(rows, store) : null,
-    lookup: (row) => (active ? lookupShipmentBarcode(row, store) : null),
+    lookup: (row) => {
+      const found = active ? lookupShipmentBarcode(row, store) : null;
+      return found && placement ? { ...found, placement } : found;
+    },
     loadFile,
     clear,
   };
@@ -123,6 +130,7 @@ export default function ShipmentBarcodeTools({ barcodes, rowsCount }) {
   if (summary?.addressChanged > 0) warnings.push(MODAL_TEXTS.BARCODE_ADDRESS_CHANGED(summary.addressChanged));
   if (summary?.matched > 0 && store?.missingAddressFields?.length > 0) warnings.push(MODAL_TEXTS.BARCODE_NO_ADDRESS_COLUMNS);
   if (issues.overlap > 0) warnings.push(MODAL_TEXTS.BARCODE_OVERLAP(issues.overlap));
+  if (issues.senderOverlap > 0) warnings.push(MODAL_TEXTS.BARCODE_SENDER_OVERLAP(issues.senderOverlap));
   if (issues.outside > 0) warnings.push(MODAL_TEXTS.BARCODE_OUTSIDE(issues.outside));
   const invalid = report?.invalid ?? [];
 

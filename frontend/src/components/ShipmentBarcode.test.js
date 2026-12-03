@@ -117,25 +117,28 @@ describe('the rendered unit', () => {
     expect(drawUnit({ barcode: '123' })).toBeNull();
   });
 
-  test('the placement style is applied to the unit', () => {
+  test('the placement style is applied to the unit (default: top-right of the panel)', () => {
     const placement = placeShipmentBarcode({ x: 0, y: 40, width: 184, height: 133, rotationDeg: 0 });
+    expect(placement.corner).toBe('top-right');
     const unit = drawUnit({ barcode: BARCODES[0], placementStyle: placement.style });
     expect(unit.style.position).toBe('absolute');
-    expect(unit.style.left).toBe('5mm');
-    expect(unit.style.top).toBe('168mm'); // 40 + 133 - 5
-    expect(unit.style.transform).toBe('translateY(-100%)');
+    expect(unit.style.left).toBe('179mm'); // 184 - 5
+    expect(unit.style.top).toBe('45mm'); // 40 + 5
+    expect(unit.style.transform).toBe('translate(-100%, 0)');
     expect(unit.style.transformOrigin).toBe('0 0');
   });
 });
 
 // ---- מיקום: מפעילים את ה-transform על פינות היחידה ובודקים איפה היא נוחתת על הדף ----
 
+// translate באחוזים - מגודל היחידה עצמה (לפני הסיבוב), כמו ב-CSS
 function applyTransform(transform, point, size) {
-  const steps = [...transform.matchAll(/(\w+)\(([^)]+)\)/g)].map(([, name, arg]) => ({ name, arg }));
-  return steps.reduceRight(([x, y], { name, arg }) => {
-    if (name === 'translateY') return [x, y + (parseFloat(arg) / 100) * size.heightMm];
+  const steps = [...transform.matchAll(/(\w+)\(([^)]+)\)/g)].map(([, name, arg]) => ({ name, args: arg.split(',').map((a) => a.trim()) }));
+  const length = (arg, total) => (arg.endsWith('%') ? (parseFloat(arg) / 100) * total : parseFloat(arg));
+  return steps.reduceRight(([x, y], { name, args }) => {
+    if (name === 'translate') return [x + length(args[0], size.widthMm), y + length(args[1] ?? '0', size.heightMm)];
     if (name === 'rotate') {
-      const rad = (parseFloat(arg) * Math.PI) / 180;
+      const rad = (parseFloat(args[0]) * Math.PI) / 180;
       const [cos, sin] = [Math.round(Math.cos(rad)), Math.round(Math.sin(rad))];
       return [x * cos - y * sin, x * sin + y * cos];
     }
@@ -161,68 +164,89 @@ function boundingBox(corners) {
 
 const expectClose = (actual, expected) => Object.keys(expected).forEach((key) => expect(actual[key]).toBeCloseTo(expected[key], 6));
 
-describe('placement: bottom-left of the recipient panel, in the recipient reading direction', () => {
+const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
+const ORIENTATIONS = ['horizontal', 'vertical'];
+const ROTATIONS = [0, 180];
+const ALL_CASES = CORNERS.flatMap((corner) => ORIENTATIONS.flatMap((orientation) => ROTATIONS.map((rotation) => [corner, orientation, rotation])));
+
+// איפה הפינה שנבחרה (בכיוון הקריאה) נמצאת פיזית: בחלק הפוך - הפינה הנגדית
+function physicalSides(corner, rotation) {
+  const top = corner.startsWith('top');
+  const right = corner.endsWith('right');
+  return rotation === 0 ? { top, right } : { top: !top, right: !right };
+}
+
+describe('placement: the chosen corner of the recipient panel, in the recipient reading direction', () => {
   // החזית של הזמנה: מתחת ללשונית (y = 40), בגובה המעטפה המקופלת
   const panel = { x: 0, y: 40, width: 184, height: 133 };
   const size = getShipmentUnitMinSize(101);
-  const spec = (orientation) => ({ ...BARCODE_SPEC, orientation, edgeSideMm: 5, edgeBottomMm: 5 });
+  const spec = (orientation) => ({ ...BARCODE_SPEC, orientation, edgeSideMm: 5, edgeTopMm: 5, edgeBottomMm: 5 });
 
   test('the minimum unit width is the bars plus the quiet zones (about 20.57mm)', () => {
     expect(size.widthMm).toBeCloseTo(20.57, 6);
     expect(size.heightMm).toBeGreaterThan(BARCODE_SPEC.barHeightMm + BARCODE_SPEC.labelGapMm);
   });
 
-  test.each(['horizontal', 'vertical'])('%s, panel upright: 5mm from the left and bottom edges of the panel', (orientation) => {
-    const placement = placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec(orientation), size);
+  test('no choice, or an unknown corner: top-right', () => {
+    expect(placeShipmentBarcode(panel).corner).toBe('top-right');
+    expect(placeShipmentBarcode(panel, BARCODE_SPEC, null, { corner: 'middle' }).corner).toBe('top-right');
+  });
+
+  test.each(ALL_CASES)('%s, %s, panel at %i°: 5mm from the two edges of that corner, inside the panel', (corner, orientation, rotation) => {
+    const placement = placeShipmentBarcode({ ...panel, rotationDeg: rotation }, spec(orientation), size, { corner });
     const box = boundingBox(landedCorners(placement, size));
+    // ה-CSS נוחת בדיוק על השטח שחושב
     expectClose(box, placement.footprint);
-    expect(box.x).toBeCloseTo(panel.x + 5, 6);
-    expect(box.y + box.height).toBeCloseTo(panel.y + panel.height - 5, 6);
+    const { top, right } = physicalSides(corner, rotation);
+    // הקצה של היחידה שצמוד לפינה הפיזית, ומה הוא צריך להיות
+    const sideEdge = right ? box.x + box.width : box.x;
+    const verticalEdge = top ? box.y : box.y + box.height;
+    expect(sideEdge).toBeCloseTo(right ? panel.x + panel.width - 5 : panel.x + 5, 6);
+    expect(verticalEdge).toBeCloseTo(top ? panel.y + 5 : panel.y + panel.height - 5, 6);
     expect(placement.fits).toBe(true);
-    // לא חוצה את הלשונית (מעל y = 40) ולא את הקיפול התחתון (y = 173)
     expect(box.y).toBeGreaterThan(panel.y);
     expect(box.y + box.height).toBeLessThan(panel.y + panel.height);
   });
 
-  test.each(['horizontal', 'vertical'])('%s, panel printed upside down: the unit turns with it, physical top-right', (orientation) => {
-    const placement = placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec(orientation), size);
-    const box = boundingBox(landedCorners(placement, size));
-    expectClose(box, placement.footprint);
-    expect(box.x + box.width).toBeCloseTo(panel.x + panel.width - 5, 6);
-    expect(box.y).toBeCloseTo(panel.y + 5, 6);
-    expect(placement.fits).toBe(true);
+  test.each(CORNERS)('%s, horizontal: upright on a straight panel, upside down (like the recipient) on a flipped one', (corner) => {
+    const upright = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('horizontal'), null, { corner }), size);
+    expect(upright.topLeft[1]).toBeLessThan(upright.bottomLeft[1]);
+    expect(upright.topLeft[0]).toBeLessThan(upright.topRight[0]);
+    const flipped = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec('horizontal'), null, { corner }), size);
+    expect(flipped.topLeft[1]).toBeGreaterThan(flipped.bottomLeft[1]);
+    expect(flipped.topLeft[0]).toBeGreaterThan(flipped.topRight[0]);
   });
 
-  test('horizontal: the unit bottom-left corner sits on the anchor; at 180 the text is upside down', () => {
-    const upright = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('horizontal')), size);
-    expect(upright.bottomLeft[0]).toBeCloseTo(5, 6);
-    expect(upright.bottomLeft[1]).toBeCloseTo(168, 6);
-    expect(upright.topLeft[1]).toBeLessThan(upright.bottomLeft[1]); // הטקסט עומד ישר
-
-    const flipped = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec('horizontal')), size);
-    expect(flipped.bottomLeft[0]).toBeCloseTo(179, 6);
-    expect(flipped.bottomLeft[1]).toBeCloseTo(45, 6);
-    expect(flipped.topLeft[1]).toBeGreaterThan(flipped.bottomLeft[1]); // הפוך, כמו הנמען
+  test.each(CORNERS)('%s, vertical: standing along the side edge of the corner, read bottom to top', (corner) => {
+    const corners = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('vertical'), null, { corner }), size);
+    expect(corners.topRight[1]).toBeLessThan(corners.topLeft[1]); // הטקסט עולה
+    expect(corners.topLeft[0]).toBeCloseTo(corners.topRight[0], 6); // עומד
+    const box = boundingBox(corners);
+    expect(box.width).toBeCloseTo(size.heightMm, 6);
+    expect(box.height).toBeCloseTo(size.widthMm, 6);
+    const right = corner.endsWith('right');
+    expect(right ? box.x + box.width : box.x).toBeCloseTo(right ? 179 : 5, 6);
   });
 
-  test('vertical: reads bottom to top along the left edge, sender line on the outer side', () => {
-    const corners = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('vertical')), size);
-    // הקצה העליון של היחידה (שורת השולח) צמוד לקצה השמאלי, והטקסט עולה מלמטה למעלה
-    expect(corners.topLeft[0]).toBeCloseTo(5, 6);
-    expect(corners.topRight[0]).toBeCloseTo(5, 6);
-    expect(corners.topRight[1]).toBeLessThan(corners.topLeft[1]);
-    expect(corners.bottomLeft[0]).toBeGreaterThan(corners.topLeft[0]);
-
-    const flipped = landedCorners(placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec('vertical')), size);
-    expect(flipped.topLeft[0]).toBeCloseTo(179, 6);
-    expect(flipped.topRight[1]).toBeGreaterThan(flipped.topLeft[1]);
+  test('offset (for future fine-tuning) moves in the reading direction', () => {
+    const offset = { x: 2, y: 3 };
+    const base = placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('horizontal'), size, { corner: 'top-right' }).footprint;
+    const moved = placeShipmentBarcode({ ...panel, rotationDeg: 0 }, spec('horizontal'), size, { corner: 'top-right', offset }).footprint;
+    expect(moved.x - base.x).toBeCloseTo(2, 6);
+    expect(moved.y - base.y).toBeCloseTo(3, 6);
+    const flipBase = placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec('horizontal'), size, { corner: 'top-right' }).footprint;
+    const flipMoved = placeShipmentBarcode({ ...panel, rotationDeg: 180 }, spec('horizontal'), size, { corner: 'top-right', offset }).footprint;
+    expect(flipMoved.x - flipBase.x).toBeCloseTo(-2, 6);
+    expect(flipMoved.y - flipBase.y).toBeCloseTo(-3, 6);
   });
 
-  test('a panel too small for the unit: fits is false (a warning, no silent move)', () => {
+  test('a panel too small for the unit: fits is false in every corner (a warning, no silent move)', () => {
     const low = { x: 0, y: 0, width: 184, height: 20, rotationDeg: 0 };
-    expect(placeShipmentBarcode(low, spec('vertical'), size).fits).toBe(false);
-    expect(placeShipmentBarcode(low, spec('horizontal'), size).fits).toBe(false);
-    expect(placeShipmentBarcode({ ...low, height: 40 }, spec('horizontal'), size).fits).toBe(true);
+    CORNERS.forEach((corner) => {
+      expect(placeShipmentBarcode(low, spec('vertical'), size, { corner }).fits).toBe(false);
+      expect(placeShipmentBarcode(low, spec('horizontal'), size, { corner }).fits).toBe(false);
+      expect(placeShipmentBarcode({ ...low, height: 40 }, spec('horizontal'), size, { corner }).fits).toBe(true);
+    });
   });
 
   test('no panel, or a rotation other than 0/180: no placement', () => {
@@ -232,7 +256,7 @@ describe('placement: bottom-left of the recipient panel, in the recipient readin
   });
 });
 
-describe('panels that end in fold lines (invitation front)', () => {
+describe('panels that end in fold lines (invitation front): the fold gap applies at the top and at the bottom', () => {
   const size = getShipmentUnitMinSize(101);
   const front = { x: 0, y: 40, width: 184, height: 133, rotationDeg: 0, foldGapMm: 3 };
 
@@ -241,17 +265,24 @@ describe('panels that end in fold lines (invitation front)', () => {
     expect(shipmentSafeArea({ ...front, foldGapMm: 0 })).toEqual({ x: 0, y: 40, width: 184, height: 133 });
   });
 
-  test('a bottom distance smaller than the fold gap does not fit (a warning, no silent move)', () => {
-    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 5 }, size).fits).toBe(true);
-    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size).fits).toBe(false);
-    // אותו מרחק במעטפה (בלי קיפול) - בסדר
-    expect(placeShipmentBarcode({ ...front, foldGapMm: 0 }, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size).fits).toBe(true);
+  test.each(['top-right', 'top-left'])('%s: a top distance smaller than the fold gap (tab fold) does not fit', (corner) => {
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeTopMm: 5 }, size, { corner }).fits).toBe(true);
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeTopMm: 2 }, size, { corner }).fits).toBe(false);
+    expect(placeShipmentBarcode({ ...front, foldGapMm: 0 }, { ...BARCODE_SPEC, edgeTopMm: 2 }, size, { corner }).fits).toBe(true);
   });
 
-  test('a unit that would reach the top fold gap does not fit', () => {
-    const low = { ...front, height: size.heightMm + 5 + 1 }; // נכנס בחלק, אבל לא עם המרווח העליון
-    expect(placeShipmentBarcode({ ...low, foldGapMm: 0 }, BARCODE_SPEC, size).fits).toBe(true);
-    expect(placeShipmentBarcode(low, BARCODE_SPEC, size).fits).toBe(false);
+  test.each(['bottom-right', 'bottom-left'])('%s: a bottom distance smaller than the fold gap does not fit', (corner) => {
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 5 }, size, { corner }).fits).toBe(true);
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size, { corner }).fits).toBe(false);
+    expect(placeShipmentBarcode({ ...front, foldGapMm: 0 }, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size, { corner }).fits).toBe(true);
+  });
+
+  test('a unit that would reach the other fold gap does not fit', () => {
+    const low = { ...front, height: size.heightMm + 5 + 1 }; // נכנס בחלק, אבל לא עם המרווח בצד השני
+    ['top-right', 'bottom-left'].forEach((corner) => {
+      expect(placeShipmentBarcode({ ...low, foldGapMm: 0 }, BARCODE_SPEC, size, { corner }).fits).toBe(true);
+      expect(placeShipmentBarcode(low, BARCODE_SPEC, size, { corner }).fits).toBe(false);
+    });
   });
 });
 
@@ -260,7 +291,15 @@ describe('measured issues (rects from getBoundingClientRect)', () => {
   const area = rect(0, 0, 600, 400);
 
   test('a unit clear of the text and inside the area: no issues', () => {
-    expect(findShipmentIssues([{ unit: rect(20, 300, 90, 60), area, texts: [rect(150, 150, 300, 30)] }])).toEqual({ overlap: 0, outside: 0 });
+    expect(findShipmentIssues([{ unit: rect(20, 300, 90, 60), area, texts: [rect(150, 150, 300, 30)] }])).toEqual({ overlap: 0, senderOverlap: 0, outside: 0 });
+  });
+
+  test('a unit touching the sender (in the corner) is counted separately from the recipient', () => {
+    const items = [
+      { unit: rect(500, 10, 90, 60), area, texts: [], senderTexts: [rect(420, 20, 150, 20)] },
+      { unit: rect(500, 10, 90, 60), area, texts: [], senderTexts: [rect(20, 20, 150, 20)] },
+    ];
+    expect(findShipmentIssues(items)).toEqual({ overlap: 0, senderOverlap: 1, outside: 0 });
   });
 
   test('a unit touching a text line is counted once per page; a unit leaving the area too', () => {
@@ -269,12 +308,12 @@ describe('measured issues (rects from getBoundingClientRect)', () => {
       { unit: rect(20, 360, 90, 60), area, texts: [] },
       { unit: rect(20, 300, 90, 60), area, texts: [rect(110.2, 300, 50, 20)] }, // נוגע בתוך הסבולת
     ];
-    expect(findShipmentIssues(items)).toEqual({ overlap: 1, outside: 1 });
+    expect(findShipmentIssues(items)).toEqual({ overlap: 1, senderOverlap: 0, outside: 1 });
   });
 
   test('nothing drawn (empty rects, as in jsdom): no issues', () => {
     const empty = rect(0, 0, 0, 0);
-    expect(findShipmentIssues([{ unit: empty, area: empty, texts: [empty] }])).toEqual({ overlap: 0, outside: 0 });
-    expect(findShipmentIssues([])).toEqual({ overlap: 0, outside: 0 });
+    expect(findShipmentIssues([{ unit: empty, area: empty, texts: [empty], senderTexts: [empty] }])).toEqual({ overlap: 0, senderOverlap: 0, outside: 0 });
+    expect(findShipmentIssues([])).toEqual({ overlap: 0, senderOverlap: 0, outside: 0 });
   });
 });

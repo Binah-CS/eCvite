@@ -54,19 +54,19 @@ afterEach(() => {
   delete process.env.REACT_APP_ENABLE_BARCODES;
 });
 
-function openInvitations(rows = ROWS) {
+function openInvitations(rows = ROWS, invitationSettings = createDefaultInvitationSettings()) {
   // eslint-disable-next-line testing-library/no-unnecessary-act
   act(() => root.render(
-    <MemoryRouter initialEntries={[{ pathname: '/print-invitations', state: { selectedItems: rows, invitationSettings: createDefaultInvitationSettings(), fontType: 'heebo' } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/print-invitations', state: { selectedItems: rows, invitationSettings, fontType: 'heebo' } }]}>
       <InvitationPrintPage />
     </MemoryRouter>,
   ));
 }
 
-function openEnvelopes(rows = ROWS) {
+function openEnvelopes(rows = ROWS, envelopeSettings = createDefaultEnvelopeSettings()) {
   // eslint-disable-next-line testing-library/no-unnecessary-act
   act(() => root.render(
-    <MemoryRouter initialEntries={[{ pathname: '/print-envelopes', state: { selectedItems: rows, envelopeSettings: createDefaultEnvelopeSettings(), fontType: 'heebo' } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/print-envelopes', state: { selectedItems: rows, envelopeSettings, fontType: 'heebo' } }]}>
       <EnvelopePrintPage />
     </MemoryRouter>,
   ));
@@ -99,7 +99,7 @@ test('flag on, nothing loaded: only the load button, pages exactly as before', (
   expect(container.querySelector('[data-shipment-barcode]')).toBeNull();
 });
 
-test('invitation: barcode on matched recipients only, at the bottom-left of the front panel', () => {
+test('invitation: barcode on matched recipients only; no saved corner - top-right of the front panel', () => {
   storeEntries();
   openInvitations();
   const sheets = printedSheets();
@@ -107,10 +107,10 @@ test('invitation: barcode on matched recipients only, at the bottom-left of the 
   const [first, second, third] = sheets.map(unitIn);
   expect(first.querySelector('[data-shipment-number]').textContent).toBe('100000000008');
   expect(first.querySelector('[data-shipment-code]').textContent).toBe('3000-100-1');
-  // 5 מ"מ מהקצה השמאלי, ו-5 מ"מ מעל קו הקיפול התחתון של החזית (לא מתחתית הדף)
-  expect(first.style.left).toBe(`${BARCODE_SPEC.edgeSideMm}mm`);
-  expect(first.style.top).toBe(`${TAB + H - BARCODE_SPEC.edgeBottomMm}mm`);
-  expect(first.style.transform).toBe('translateY(-100%)');
+  // 5 מ"מ מהקצה הימני, ו-5 מ"מ מתחת לקו הקיפול של הלשונית (לא מראש הדף)
+  expect(first.style.left).toBe(`${W - BARCODE_SPEC.edgeSideMm}mm`);
+  expect(first.style.top).toBe(`${TAB + BARCODE_SPEC.edgeTopMm}mm`);
+  expect(first.style.transform).toBe('translate(-100%, 0)');
   // השטח המותר: החזית בלי מרווחי הקיפול
   const area = sheets[0].querySelector('[data-shipment-area]');
   expect(area.style.top).toBe(`${TAB + 3}mm`);
@@ -150,14 +150,32 @@ test('the preview shows the barcode of the first recipient (open sheet and front
   expect(all - printedSheets().filter(unitIn).length).toBe(2);
 });
 
-test('envelope: the same unit, bottom-left of the envelope', () => {
+test('envelope: the same unit, top-right of the envelope by default', () => {
   storeEntries();
   openEnvelopes();
   const sheet = printedSheets()[0];
   const unit = unitIn(sheet);
   expect(unit).not.toBeNull();
-  expect(unit.style.left).toBe(`${BARCODE_SPEC.edgeSideMm}mm`);
-  expect(unit.style.top).toBe(`${parseFloat(sheet.style.height) - BARCODE_SPEC.edgeBottomMm}mm`);
+  expect(unit.style.left).toBe(`${parseFloat(sheet.style.width) - BARCODE_SPEC.edgeSideMm}mm`);
+  expect(unit.style.top).toBe(`${BARCODE_SPEC.edgeTopMm}mm`);
+});
+
+test('a saved corner moves the barcode: invitation bottom-left, envelope bottom-right', () => {
+  storeEntries();
+  openInvitations(ROWS, { ...createDefaultInvitationSettings(), shipmentBarcode: { corner: 'bottom-left' } });
+  const invitationUnit = unitIn(printedSheets()[0]);
+  expect(invitationUnit.style.left).toBe(`${BARCODE_SPEC.edgeSideMm}mm`);
+  expect(invitationUnit.style.top).toBe(`${TAB + H - BARCODE_SPEC.edgeBottomMm}mm`);
+  expect(invitationUnit.style.transform).toBe('translate(0, -100%)');
+
+  act(() => root.unmount());
+  root = createRoot(container);
+  openEnvelopes(ROWS, { ...createDefaultEnvelopeSettings(), shipmentBarcode: { corner: 'bottom-right' } });
+  const sheet = printedSheets()[0];
+  const envelopeUnit = unitIn(sheet);
+  expect(envelopeUnit.style.left).toBe(`${parseFloat(sheet.style.width) - BARCODE_SPEC.edgeSideMm}mm`);
+  expect(envelopeUnit.style.top).toBe(`${parseFloat(sheet.style.height) - BARCODE_SPEC.edgeBottomMm}mm`);
+  expect(envelopeUnit.style.transform).toBe('translate(-100%, -100%)');
 });
 
 test('loading coded.csv: saved for this user, summary with invalid lines; clear removes it', async () => {

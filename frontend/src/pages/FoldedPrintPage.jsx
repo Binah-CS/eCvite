@@ -22,6 +22,7 @@ import { saveFontWeightForReturn } from '../utils/labelPrintSettings';
 import { detectPrintLanguage, getSavedPrintPreviewRows, saveSelectedRows } from './PrintPreviewPage';
 import { normalizeFontPair, normalizeLetterSpacing, printWhenFontsReady, resolveFontWeight } from '../fonts/fonts';
 import ShipmentBarcodeTools, { isShipmentBarcodeEnabled, useShipmentBarcodes } from '../components/ShipmentBarcodeTools';
+import { resolveShipmentPlacement } from '../utils/barcodeSpec';
 
 const SHEET_CLASS = 'envelope-print-sheet';
 const PREVIEW_WIDTH = 640;
@@ -86,7 +87,9 @@ export default function FoldedPrintPage({ product }) {
 
   const [sheetsRef, overflow] = useEnvelopeOverflow({ layout, senders: settings.senders, textOptions, content: rows });
   // בלי showBarcodes או בלי הדגל המקומי - lookup מחזיר null, והדפים בדיוק כמו קודם
-  const barcodes = useShipmentBarcodes({ enabled: isShipmentBarcodeEnabled(product), rows, containerRef: sheetsRef, layout });
+  const barcodes = useShipmentBarcodes({
+    enabled: isShipmentBarcodeEnabled(product), rows, containerRef: sheetsRef, layout, placement: resolveShipmentPlacement(settings),
+  });
 
   // ב-StrictMode בפיתוח אפקטים רצים פעמיים. בלי ה-ref חלון ההדפסה היה נפתח פעמיים
   const printStartedRef = useRef(false);
