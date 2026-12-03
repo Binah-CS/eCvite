@@ -13,6 +13,7 @@ export const MODAL_TEXTS = {
   LABEL_OPTION: "מדבקות",
   DISTRIBUTION_LABELS_OPTION: "מדבקות לחלוקה",
   ENVELOPES_OPTION: "מעטפות",
+  INVITATIONS_OPTION: "הזמנות (ללא מעטפה)",
   LISTS_OPTION: "רשימות",
   
   STEP_2_TITLE: "הגדרות הדפסה (מדבקות)",
@@ -113,6 +114,8 @@ export const MODAL_TEXTS = {
   ENVELOPE_NOTHING_TO_PRINT: "אין מה להדפיס. חזרי לטבלה ובדקי את הנמענים ואת המידות.",
 
   // הדפסה על ההזמנה (בלי מעטפה). מה שזהה למעטפה (פרטי השולח, מיקום, צד) - בטקסטים של המעטפה
+  INVITATION_STEP_2_TITLE: "הגדרות הדפסה (הזמנות)",
+  INVITATION_PREVIEW_OPEN: "הזמנה פתוחה",
   INVITATION_STRUCTURE_TITLE: "מבנה ההזמנה",
   INVITATION_SIZE_INPUT_LABEL: "גודל ההזמנה המקופלת",
   INVITATION_SIZE_CUSTOM: "מידות מותאמות אישית",
