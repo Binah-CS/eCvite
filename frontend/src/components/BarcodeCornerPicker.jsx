@@ -8,12 +8,24 @@
 // value - הבחירה המלאה (resolveShipmentPlacement: { corner, offset }). onChange מקבל אותה
 // עם הפינה החדשה, וה-offset נשמר כמו שהוא - כדי שאפשר יהיה להוסיף בהמשך הזזה במ"מ עם
 // OffsetControl לצד הבחירה, בלי לשנות את הרכיב הזה
-import { Box, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { MODAL_TEXTS } from '../pages/HardCodePage';
 import { BARCODE_CORNERS, sanitizeShipmentPlacement } from '../utils/barcodeSpec';
 import InfoHint from './InfoHint';
 
-const GRID_AREAS = { 'top-left': 'tl', 'top-right': 'tr', 'bottom-left': 'bl', 'bottom-right': 'br' };
+// אייקון קטן שנראה כמו ברקוד: פסים אנכיים בעוביים שונים, בצבע הטקסט (currentColor) - ולכן
+// לבן כשהכפתור נבחר (color: primary.contrastText)
+const ICON_BARS = [{ x: 0, w: 1.5 }, { x: 2.5, w: 1 }, { x: 4.5, w: 2 }, { x: 7.5, w: 1 }, { x: 9.5, w: 1.5 }, { x: 12, w: 1 }];
+
+function BarcodeIcon() {
+  return (
+    <svg data-barcode-icon="" aria-hidden="true" focusable="false" viewBox="0 0 13 10" width={13} height={10} style={{ display: 'block' }}>
+      {ICON_BARS.map(({ x, w }) => <rect key={x} x={x} y={0} width={w} height={10} fill="currentColor" />)}
+    </svg>
+  );
+}
+
+const GRID_AREAS ={ 'top-left': 'tl', 'top-right': 'tr', 'bottom-left': 'bl', 'bottom-right': 'br' };
 
 export default function BarcodeCornerPicker({ value, onChange }) {
   const placement = sanitizeShipmentPlacement(value);
@@ -52,7 +64,7 @@ export default function BarcodeCornerPicker({ value, onChange }) {
               style={{ gridArea: GRID_AREAS[corner], padding: 0, minWidth: 0, border: 'none', borderRadius: 3 }}
               sx={{ '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' } }}
             >
-              <Box component="span" aria-hidden="true" sx={{ fontSize: 10, lineHeight: 1 }}>▮▮</Box>
+              <BarcodeIcon />
             </ToggleButton>
           </Tooltip>
         ))}

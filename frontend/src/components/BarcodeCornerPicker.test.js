@@ -63,6 +63,20 @@ describe('the picker', () => {
     ['top-left', 'bottom-right', 'bottom-left'].forEach((corner) => expect(button(corner).getAttribute('aria-pressed')).toBe('false'));
   });
 
+  test('each button has exactly one barcode-like icon (an SVG with vertical bars of different widths)', () => {
+    draw(<BarcodeCornerPicker value={null} onChange={() => {}} />);
+    Object.keys(MODAL_TEXTS.BARCODE_CORNERS).forEach((corner) => {
+      const svgs = button(corner).querySelectorAll('svg');
+      expect(svgs).toHaveLength(1);
+      const bars = Array.from(svgs[0].querySelectorAll('rect'));
+      expect(bars.length).toBeGreaterThanOrEqual(5);
+      expect(bars.length).toBeLessThanOrEqual(6);
+      expect(new Set(bars.map((bar) => bar.getAttribute('width'))).size).toBeGreaterThan(1);
+      bars.forEach((bar) => expect(bar.getAttribute('fill')).toBe('currentColor'));
+      expect(button(corner).textContent).toBe('');
+    });
+  });
+
   test('the top-right button sets top-right, and keeps the offset for future fine-tuning', () => {
     const onChange = jest.fn();
     draw(<BarcodeCornerPicker value={{ corner: 'bottom-left', offset: { x: 1, y: 2 } }} onChange={onChange} />);
