@@ -11,6 +11,7 @@
 //   previewCaptions      - כיתובים לתצוגה (אופציונלי, ברירת המחדל של EnvelopePreview)
 //   noticeTexts          - טקסטים להודעות הגלישה וההשמטה (אופציונלי, ברירת המחדל של EnvelopeNotices)
 //   extraNotices(layout, settings) - אזהרות נוספות של המוצר (אופציונלי, רשימת מחרוזות)
+//   showBarcodes         - ברקוד משלוח לכל נמען מ-coded.csv (אופציונלי, ר' ShipmentBarcodeTools)
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
@@ -20,6 +21,8 @@ import { FONT_SCALE_DEFAULT } from '../utils/labelSheetLayout';
 import { saveFontWeightForReturn } from '../utils/labelPrintSettings';
 import { detectPrintLanguage, getSavedPrintPreviewRows, saveSelectedRows } from './PrintPreviewPage';
 import { normalizeFontPair, normalizeLetterSpacing, printWhenFontsReady, resolveFontWeight } from '../fonts/fonts';
+import ShipmentBarcodeTools, { isShipmentBarcodeEnabled, useShipmentBarcodes } from '../components/ShipmentBarcodeTools';
+import { resolveShipmentPlacement } from '../utils/barcodeSpec';
 
 const SHEET_CLASS = 'envelope-print-sheet';
 const PREVIEW_WIDTH = 640;
@@ -83,6 +86,10 @@ export default function FoldedPrintPage({ product }) {
   const firstPass = layout?.passes[0];
 
   const [sheetsRef, overflow] = useEnvelopeOverflow({ layout, senders: settings.senders, textOptions, content: rows });
+  // בלי showBarcodes או בלי הדגל המקומי - lookup מחזיר null, והדפים בדיוק כמו קודם
+  const barcodes = useShipmentBarcodes({
+    enabled: isShipmentBarcodeEnabled(product), rows, containerRef: sheetsRef, layout, placement: resolveShipmentPlacement(settings),
+  });
 
   // ב-StrictMode בפיתוח אפקטים רצים פעמיים. בלי ה-ref חלון ההדפסה היה נפתח פעמיים
   const printStartedRef = useRef(false);
@@ -141,6 +148,7 @@ export default function FoldedPrintPage({ product }) {
             {product.hint(firstPass, settings)}
           </Typography>
         )}
+        <ShipmentBarcodeTools barcodes={barcodes} rowsCount={rows.length} />
         {/* אזהרות של המוצר עצמו (בהזמנה: דף ארוך במיוחד). לא חוסמות הדפסה */}
         {canPrint && extraNotices.length > 0 && (
           <Box mb={2}>
@@ -166,6 +174,7 @@ export default function FoldedPrintPage({ product }) {
               showNotices={false}
               captions={product.previewCaptions}
               noticeTexts={product.noticeTexts}
+              shipment={barcodes.lookup(rows[0])}
             />
           </Box>
         )}
@@ -188,6 +197,7 @@ export default function FoldedPrintPage({ product }) {
                 typography={rowLayout.typography}
                 textOptions={textOptions}
                 getPrintFlag={getPrintFlag}
+                shipment={barcodes.lookup(row)}
                 breakAfter={rowIndex < rows.length - 1 || passIndex < rowLayout.passes.length - 1}
               />
             ));

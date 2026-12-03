@@ -12,6 +12,7 @@ import {
   isKnownEnvelopeSize,
 } from './envelopeFormats';
 import { loadSavedSenders } from './senderStore';
+import { sanitizeShipmentPlacement } from './barcodeSpec';
 
 export { loadSavedSenders, saveSenders } from './senderStore';
 
@@ -31,6 +32,9 @@ function sanitizeSettings(raw) {
     cornerSide: CORNER_SIDES.includes(raw.cornerSide) ? raw.cornerSide : defaults.cornerSide,
     flapDepthMm: raw.flapDepthMm ?? defaults.flapDepthMm,
     flapShape: isFlapShape(raw.flapShape) ? raw.flapShape : defaults.flapShape,
+    // פינת ברקוד המשלוח - רק כשנבחרה. בלי בחירה אין שדה, וההדפסה משתמשת בימין למעלה
+    ...(raw.shipmentBarcode && typeof raw.shipmentBarcode === 'object'
+      ? { shipmentBarcode: sanitizeShipmentPlacement(raw.shipmentBarcode) } : {}),
   };
 }
 

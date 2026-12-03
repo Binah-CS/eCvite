@@ -14,6 +14,8 @@ import {
 import { getMaxSenders } from '../utils/envelopeLayout';
 import SizePicker from './SizePicker';
 import SendersEditor from './SendersEditor';
+import BarcodeCornerPicker from './BarcodeCornerPicker';
+import { isBarcodeFeatureEnabled, resolveShipmentPlacement } from '../utils/barcodeSpec';
 
 const numberFromInput = (value) => (value === '' ? '' : Number(value));
 
@@ -110,6 +112,16 @@ export default function EnvelopeSettingsStep({ settings, onChange }) {
 
           <SendersEditor senders={settings.senders} maxSenders={maxSenders} onChange={(senders) => update({ senders })} />
         </Stack>
+      )}
+
+      {/* פינת ברקוד המשלוח - רק כשהכלי פעיל (הדגל המקומי). בלי בחירה שמורה: ימין למעלה */}
+      {isBarcodeFeatureEnabled() && (
+        <Box sx={{ mt: 2 }}>
+          <BarcodeCornerPicker
+            value={resolveShipmentPlacement(settings)}
+            onChange={(shipmentBarcode) => update({ shipmentBarcode })}
+          />
+        </Box>
       )}
     </>
   );

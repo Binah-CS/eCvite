@@ -7,6 +7,7 @@ import { CORNER_SIDES, SENDER_PLACEMENTS, isFlapShape } from './envelopeFormats'
 import { createDefaultInvitationSettings, isKnownInvitationSize } from './invitationFormats';
 import { normalizeOffset } from './envelopeLayout';
 import { loadSavedSenders } from './senderStore';
+import { sanitizeShipmentPlacement } from './barcodeSpec';
 
 export const SAVED_INVITATION_SETTINGS_KEY = 'savedInvitationSettings';
 
@@ -39,6 +40,8 @@ function sanitizeSettings(raw) {
     firstPanelMm: raw.firstPanelMm === undefined ? defaults.firstPanelMm : raw.firstPanelMm,
     recipientOffset: normalizeOffset(raw.recipientOffset),
     senderOffset: normalizeOffset(raw.senderOffset),
+    // פינת ברקוד המשלוח - רק כשנבחרה. בלי בחירה אין שדה, וההדפסה משתמשת בימין למעלה
+    ...(isPlainObject(raw.shipmentBarcode) ? { shipmentBarcode: sanitizeShipmentPlacement(raw.shipmentBarcode) } : {}),
   };
 }
 

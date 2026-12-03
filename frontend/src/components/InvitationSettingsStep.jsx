@@ -22,6 +22,8 @@ import {
 import SizePicker from './SizePicker';
 import SendersEditor from './SendersEditor';
 import OffsetControl from './OffsetControl';
+import BarcodeCornerPicker from './BarcodeCornerPicker';
+import { isBarcodeFeatureEnabled, resolveShipmentPlacement } from '../utils/barcodeSpec';
 import InfoHint from './InfoHint';
 
 const numberFromInput = (value) => (value === '' ? '' : Number(value));
@@ -131,6 +133,14 @@ export default function InvitationSettingsStep({ settings, onChange, appliedOffs
         applied={appliedOffsets?.recipient}
         onChange={(recipientOffset) => update({ recipientOffset })}
       />
+
+      {/* פינת ברקוד המשלוח - רק כשהכלי פעיל (הדגל המקומי). בלי בחירה שמורה: ימין למעלה */}
+      {isBarcodeFeatureEnabled() && (
+        <BarcodeCornerPicker
+          value={resolveShipmentPlacement(settings)}
+          onChange={(shipmentBarcode) => update({ shipmentBarcode })}
+        />
+      )}
 
       <Divider />
       <SectionTitle>{MODAL_TEXTS.INVITATION_SENDER_TITLE}</SectionTitle>

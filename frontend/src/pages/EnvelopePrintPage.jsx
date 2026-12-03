@@ -12,6 +12,7 @@ const ENVELOPE_PRODUCT = {
   loadSettings: () => loadInitialEnvelopeSettings(),
   saveSettingsForReturn: saveEnvelopeSettingsForReturn,
   buildLayout: buildEnvelopeLayout,
+  showBarcodes: true,
   hint: (pass, settings) => MODAL_TEXTS.ENVELOPE_PRINT_HINT(pass.pageWidthMm, pass.pageHeightMm, getSenderMode(settings)),
   texts: {
     printButton: MODAL_TEXTS.ENVELOPE_PRINT_BUTTON,

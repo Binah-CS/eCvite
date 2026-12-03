@@ -19,6 +19,7 @@ import {
 } from '../pages/PrintPreviewPage';
 import { ENVELOPE_LINE_HEIGHT, REFERENCE_RECIPIENT_LINES } from '../utils/envelopeLayout';
 import { getAddressFontFamily, getAddressTextStyle } from '../fonts/fonts';
+import ShipmentBarcode, { placeShipmentBarcode, shipmentSafeArea } from './ShipmentBarcode';
 
 // השורות של נמען, לפי הסדר שבו הן מודפסות. kind קובע את הגודל: salutation, greeting ו-name
 // בגודל שם, detail בגודל פרטים. המקום היחיד שמחליט אילו שורות יש - גם הרינדור וגם ספירת
@@ -240,7 +241,22 @@ function Guides({ surface }) {
   );
 }
 
-export default function EnvelopeSheet({ surface, row, senders, typography, textOptions, getPrintFlag, showGuides = true, className, breakAfter = false }) {
+// ברקוד המשלוח - רק כשיש לנמען ברקוד (shipment, מ-lookupShipmentBarcode) וגם למשטח יש חלק
+// של נמען (recipientPanel; לגב אין). shipment.placement - הפינה (וההזזה) שנבחרו בהגדרות
+// (resolveShipmentPlacement); בלעדיה - ימין למעלה. לצדו מלבן שקוף של השטח המותר, למדידה
+// (ר' measureShipmentIssues)
+function ShipmentLayer({ panel, shipment }) {
+  const placement = placeShipmentBarcode(panel, undefined, null, shipment.placement);
+  if (!placement) return null;
+  return (
+    <>
+      <div data-shipment-area="" aria-hidden="true" style={{ ...boxStyle(shipmentSafeArea(panel)), pointerEvents: 'none' }} />
+      <ShipmentBarcode barcode={shipment.barcode} codedAddress={shipment.codedAddress} placementStyle={placement.style} />
+    </>
+  );
+}
+
+export default function EnvelopeSheet({ surface, row, senders, typography, textOptions, getPrintFlag, showGuides = true, className, breakAfter = false, shipment = null }) {
   return (
     <div
       className={className}
@@ -267,6 +283,7 @@ export default function EnvelopeSheet({ surface, row, senders, typography, textO
           />
         </div>
       )))}
+      {shipment?.barcode && surface.recipientPanel && <ShipmentLayer panel={surface.recipientPanel} shipment={shipment} />}
     </div>
   );
 }

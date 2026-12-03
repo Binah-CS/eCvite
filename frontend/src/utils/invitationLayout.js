@@ -25,6 +25,7 @@ import {
   normalizeEnvelopeFontScale,
   normalizeOffset,
   offsetBlock,
+  recipientPanel,
   rectanglePoints,
 } from './envelopeLayout';
 import { FONT_SCALE_DEFAULT, FONT_SCALE_MIN } from './labelSheetLayout';
@@ -129,10 +130,15 @@ export function buildInvitationLayout(settings, textStyle, options = {}) {
     dimensions, flapDepthMm: tab, flapShape: settings.flapShape, senderCount: 0, senderTypography: base.typography.sender,
   });
   const bottom = tab + H + inner;
+  // העוגן של ברקוד המשלוח: רק החזית, בין קו הקיפול של הלשונית (tab) לקו הקיפול התחתון
+  // (tab + H), בכיוון הקריאה של הנמען, ובמרחק מרווח הקיפול משני הקווים
+  const recipientRotation = blocks.find((block) => block.role === 'recipient')?.rotationDeg ?? 0;
+  const frontPanel = (y) => recipientPanel(0, y, W, H, { rotationDeg: recipientRotation, foldGapMm: FOLD_GAP_MM });
   const pass = {
     id: 'main',
     pageWidthMm: W,
     pageHeightMm: sheet.heightMm,
+    recipientPanel: frontPanel(tab),
     blocks,
     guides: [
       { points: [[0, tab], [0, bottom], [W, bottom], [W, tab]], closed: false, dashed: false },
@@ -159,6 +165,7 @@ export function buildInvitationLayout(settings, textStyle, options = {}) {
     front: {
       pageWidthMm: W,
       pageHeightMm: H,
+      recipientPanel: frontPanel(0),
       blocks: blocks.filter((block) => block !== senderOnFlap).map((block) => shiftBlock(block, -tab)),
       guides: [outline],
     },
