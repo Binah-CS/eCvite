@@ -75,18 +75,27 @@ export function useEnvelopeOverflow({ layout, senders, textOptions, content }) {
 
 // ההערות שמתחת למעטפה: גלישת השולח (לפי המצב), גלישת נמען, ושולח שני שלא מודפס - בפינה או
 // בלשונית משולשת (ר' getMaxSenders).
-// countRecipients: בעמוד ההדפסה ההודעה על הנמען אומרת בכמה מעטפות. בחלון יש נמען אחד
-export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipients = false }) {
+// countRecipients: בעמוד ההדפסה ההודעה על הנמען אומרת בכמה מעטפות. בחלון יש נמען אחד.
+// texts - הטקסטים של ההודעות. מוצר אחר (הזמנות) מעביר טקסטים משלו
+export const ENVELOPE_NOTICE_TEXTS = {
+  senderOverflow: MODAL_TEXTS.ENVELOPE_SENDER_OVERFLOW,
+  senderCornerOverflow: MODAL_TEXTS.ENVELOPE_SENDER_CORNER_OVERFLOW,
+  recipientOverflow: MODAL_TEXTS.ENVELOPE_RECIPIENT_OVERFLOW,
+  oneSenderCorner: MODAL_TEXTS.ENVELOPE_ONE_SENDER_NOTE,
+  oneSenderTriangular: MODAL_TEXTS.ENVELOPE_ONE_SENDER_TRIANGULAR_NOTE,
+};
+
+export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipients = false, texts = ENVELOPE_NOTICE_TEXTS }) {
   return (
     <>
       {overflow.sender && (
         <Alert severity="warning" sx={{ mt: 1 }}>
-          {layout?.senderMode === 'frontCorner' ? MODAL_TEXTS.ENVELOPE_SENDER_CORNER_OVERFLOW : MODAL_TEXTS.ENVELOPE_SENDER_OVERFLOW}
+          {layout?.senderMode === 'frontCorner' ? texts.senderCornerOverflow : texts.senderOverflow}
         </Alert>
       )}
       {overflow.recipients > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>
-          {MODAL_TEXTS.ENVELOPE_RECIPIENT_OVERFLOW(countRecipients ? overflow.recipients : null)}
+          {texts.recipientOverflow(countRecipients ? overflow.recipients : null)}
         </Alert>
       )}
       {/* רק בהזמנה: שולח בפינה ונמען שהוזזו עלולים לחפוף (textOverlap ב-invitationLayout) */}
@@ -95,7 +104,7 @@ export function EnvelopeNotices({ layout, overflow = NO_OVERFLOW, countRecipient
       )}
       {layout?.omittedSenderCount > 0 && (
         <Alert severity="info" sx={{ mt: 1 }}>
-          {layout.senderMode === 'frontCorner' ? MODAL_TEXTS.ENVELOPE_ONE_SENDER_NOTE : MODAL_TEXTS.ENVELOPE_ONE_SENDER_TRIANGULAR_NOTE}
+          {layout.senderMode === 'frontCorner' ? texts.oneSenderCorner : texts.oneSenderTriangular}
         </Alert>
       )}
     </>
@@ -113,7 +122,7 @@ export const ENVELOPE_PREVIEW_CAPTIONS = {
 
 // showNotices={false} כשמי שמציג את התצוגה מציג את ההערות בעצמו (עמוד ההדפסה), כדי
 // שלא יופיעו פעמיים
-export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS }) {
+export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS, noticeTexts = ENVELOPE_NOTICE_TEXTS }) {
   const [containerRef, overflow] = useEnvelopeOverflow({ layout, senders, textOptions, content: row });
 
   if (!layout) {
@@ -147,7 +156,7 @@ export default function EnvelopePreview({ layout, row, senders, textOptions, get
           </Box>
         )}
       </Box>
-      {showNotices && <EnvelopeNotices layout={layout} overflow={overflow} />}
+      {showNotices && <EnvelopeNotices layout={layout} overflow={overflow} texts={noticeTexts} />}
     </Box>
   );
 }

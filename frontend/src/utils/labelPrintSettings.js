@@ -61,8 +61,11 @@ function createUserPrintSettings(userField, sendToServer) {
 
 const labelStore = createUserPrintSettings('labelPrintSettings', (phone, value) => api.updateLabelPrintSettings(phone, value));
 const envelopeStore = createUserPrintSettings('envelopePrintSettings', (phone, value) => api.updateEnvelopePrintSettings(phone, value));
+const invitationStore = createUserPrintSettings('invitationPrintSettings', (phone, value) => api.updateInvitationPrintSettings(phone, value));
 
 export const loadLabelPrintSettings = labelStore.load;
 export const saveLabelPrintSettings = labelStore.save;
 export const loadEnvelopePrintSettings = envelopeStore.load;
 export const saveEnvelopePrintSettings = envelopeStore.save;
+export const loadInvitationPrintSettings = invitationStore.load;
+export const saveInvitationPrintSettings = invitationStore.save;

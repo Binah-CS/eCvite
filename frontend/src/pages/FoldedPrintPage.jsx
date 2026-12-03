@@ -9,9 +9,11 @@
 //   hint(pass, settings) - ההנחיה למדפסת מעל הדפים
 //   texts                - { printButton, nothingToPrint }
 //   previewCaptions      - כיתובים לתצוגה (אופציונלי, ברירת המחדל של EnvelopePreview)
+//   noticeTexts          - טקסטים להודעות הגלישה וההשמטה (אופציונלי, ברירת המחדל של EnvelopeNotices)
+//   extraNotices(layout, settings) - אזהרות נוספות של המוצר (אופציונלי, רשימת מחרוזות)
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import EnvelopePreview, { EnvelopeNotices, useEnvelopeOverflow } from '../components/EnvelopePreview';
 import EnvelopeSheet, { countRecipientLines, createPrintFlagGetter } from '../components/EnvelopeSheet';
 import { FONT_SCALE_DEFAULT } from '../utils/labelSheetLayout';
@@ -77,6 +79,7 @@ export default function FoldedPrintPage({ product }) {
   });
   const layout = rows.length > 0 ? layoutFor(rows[0]) : product.buildLayout(settings, textStyle);
   const canPrint = Boolean(layout) && rows.length > 0;
+  const extraNotices = (canPrint && product.extraNotices?.(layout, settings)) || [];
   const firstPass = layout?.passes[0];
 
   const [sheetsRef, overflow] = useEnvelopeOverflow({ layout, senders: settings.senders, textOptions, content: rows });
@@ -138,11 +141,17 @@ export default function FoldedPrintPage({ product }) {
             {product.hint(firstPass, settings)}
           </Typography>
         )}
+        {/* אזהרות של המוצר עצמו (בהזמנה: דף ארוך במיוחד). לא חוסמות הדפסה */}
+        {canPrint && extraNotices.length > 0 && (
+          <Box mb={2}>
+            {extraNotices.map((notice) => <Alert key={notice} severity="warning" sx={{ mt: 1 }}>{notice}</Alert>)}
+          </Box>
+        )}
         {/* ההערות בתוך ה-Box שמוסתר בהדפסה, כמו הכפתורים. גלישה לא חוסמת הדפסה. textOverlap
             קיים רק בהזמנה (חפיפה בין שולח בפינה לנמען) */}
         {canPrint && (overflow.sender || overflow.recipients > 0 || layout.omittedSenderCount > 0 || layout.textOverlap) && (
           <Box mb={2}>
-            <EnvelopeNotices layout={layout} overflow={overflow} countRecipients />
+            <EnvelopeNotices layout={layout} overflow={overflow} countRecipients texts={product.noticeTexts} />
           </Box>
         )}
         {canPrint && layout.finishedViews && (
@@ -156,6 +165,7 @@ export default function FoldedPrintPage({ product }) {
               getPrintFlag={getPrintFlag}
               showNotices={false}
               captions={product.previewCaptions}
+              noticeTexts={product.noticeTexts}
             />
           </Box>
         )}

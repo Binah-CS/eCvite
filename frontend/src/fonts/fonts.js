@@ -92,9 +92,9 @@ export function getAddressFontFamily(language, primaryId, englishId = '') {
 }
 
 // עובי הכתב שנבחר בחלון ההדפסה. בלי בחירה (ואין ערך שמור) - ברירת המחדל לפי סוג ההדפסה:
-// מעטפות מודגש, כדי שהכתובת תבלוט על המעטפה. מדבקות נשארות רגיל
+// מעטפות והזמנות מודגש, כדי שהכתובת תבלוט. מדבקות נשארות רגיל
 export const FONT_WEIGHTS = ['regular', 'bold'];
-const DEFAULT_FONT_WEIGHT_BY_PRINT_TYPE = { envelopes: 'bold' };
+const DEFAULT_FONT_WEIGHT_BY_PRINT_TYPE = { envelopes: 'bold', invitations: 'bold' };
 
 export function isFontWeight(value) {
   return FONT_WEIGHTS.includes(value);

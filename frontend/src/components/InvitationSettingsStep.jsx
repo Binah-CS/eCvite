@@ -144,7 +144,7 @@ export default function InvitationSettingsStep({ settings, onChange, appliedOffs
           <Box>
             <Typography variant="body2" color="text.secondary">{MODAL_TEXTS.ENVELOPE_SENDER_PLACEMENT}</Typography>
             <RadioGroup value={senderMode} onChange={(event) => update({ senderPlacement: event.target.value })}>
-              <FormControlLabel value="openFlap" control={<Radio size="small" />} label={MODAL_TEXTS.ENVELOPE_PLACEMENT_FLAP} />
+              <FormControlLabel value="openFlap" control={<Radio size="small" />} label={MODAL_TEXTS.INVITATION_PLACEMENT_FLAP} />
               <FormControlLabel value="frontCorner" control={<Radio size="small" />} label={MODAL_TEXTS.ENVELOPE_PLACEMENT_CORNER} />
             </RadioGroup>
           </Box>
@@ -172,6 +172,8 @@ export default function InvitationSettingsStep({ settings, onChange, appliedOffs
             label={MODAL_TEXTS.INVITATION_SENDER_POSITION}
             value={settings.senderOffset}
             applied={appliedOffsets?.sender}
+            // על הלשונית השולח מודפס הפוך, והחצים פועלים לפי ההזמנה המקופלת (כיוון הקריאה)
+            note={senderMode === 'openFlap' ? MODAL_TEXTS.INVITATION_FLAP_SENDER_DIRECTION_NOTE : null}
             onChange={(senderOffset) => update({ senderOffset })}
           />
         </Stack>

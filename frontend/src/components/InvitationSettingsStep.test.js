@@ -106,7 +106,7 @@ describe('the invitation structure', () => {
 describe('the sender', () => {
   test('placement, details and position appear only when printing a sender', () => {
     mountStep(settings({ printSender: true, senderPlacement: 'openFlap' }));
-    expect(text()).toContain(MODAL_TEXTS.ENVELOPE_PLACEMENT_FLAP);
+    expect(text()).toContain(MODAL_TEXTS.INVITATION_PLACEMENT_FLAP);
     expect(text()).toContain(MODAL_TEXTS.ENVELOPE_SENDER_NAME);
     expect(container.querySelector('[data-offset-control="sender"]')).not.toBeNull();
     expect(text()).not.toContain(MODAL_TEXTS.ENVELOPE_CORNER_SIDE);
@@ -115,6 +115,21 @@ describe('the sender', () => {
   test('in the corner the side can be chosen, like in the envelope', () => {
     mountStep(settings({ printSender: true, senderPlacement: 'frontCorner' }));
     expect(text()).toContain(MODAL_TEXTS.ENVELOPE_CORNER_SIDE);
+  });
+
+  test('only for a sender on the tab: a note that the arrows follow the folded invitation', () => {
+    mountStep(settings({ printSender: true, senderPlacement: 'openFlap' }));
+    expect(container.querySelector('[data-offset-control="sender"] [data-offset-note]').textContent)
+      .toBe(MODAL_TEXTS.INVITATION_FLAP_SENDER_DIRECTION_NOTE);
+    expect(container.querySelector('[data-offset-control="recipient"] [data-offset-note]')).toBeNull();
+    mountStep(settings({ printSender: true, senderPlacement: 'frontCorner' }));
+    expect(container.querySelector('[data-offset-note]')).toBeNull();
+  });
+
+  test('the placement on the tab says "the back of the invitation", not of the envelope', () => {
+    mountStep(settings({ printSender: true }));
+    expect(text()).toContain(MODAL_TEXTS.INVITATION_PLACEMENT_FLAP);
+    expect(text()).not.toContain(MODAL_TEXTS.ENVELOPE_PLACEMENT_FLAP);
   });
 });
 

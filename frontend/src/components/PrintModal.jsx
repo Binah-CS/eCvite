@@ -7,15 +7,18 @@ import { useNavigate } from 'react-router-dom';
 import {
   MAX_ENGLISH_SALUTATION_LENGTH,
   loadEnvelopePrintSettings,
+  loadInvitationPrintSettings,
   loadLabelPrintSettings,
   saveEnvelopePrintSettings,
+  saveInvitationPrintSettings,
   saveLabelPrintSettings,
 } from '../utils/labelPrintSettings';
 import { RETURN_CHOICE_KEYS, clampEnglishSalutation, resolveInitialChoices } from '../utils/printChoices';
 import { orderLikeTable } from '../utils/printOrder';
 import EnvelopeSettingsStep from './EnvelopeSettingsStep';
 import InvitationSettingsStep from './InvitationSettingsStep';
-import EnvelopePreview, { ENVELOPE_PREVIEW_CAPTIONS } from './EnvelopePreview';
+import EnvelopePreview, { ENVELOPE_NOTICE_TEXTS, ENVELOPE_PREVIEW_CAPTIONS } from './EnvelopePreview';
+import { INVITATION_NOTICE_TEXTS, INVITATION_PREVIEW_CAPTIONS } from './invitationTexts';
 import { countRecipientLines, createPrintFlagGetter } from './EnvelopeSheet';
 import { detectPrintLanguage } from '../pages/PrintPreviewPage';
 import {
@@ -26,8 +29,11 @@ import {
   normalizeEnvelopeFontScale,
 } from '../utils/envelopeLayout';
 import { SAVED_ENVELOPE_SETTINGS_KEY, loadInitialEnvelopeSettings, saveSenders, toStoredEnvelopeSettings } from '../utils/envelopePrintSettings';
-import { loadSavedSenders } from '../utils/senderStore';
-import { createDefaultInvitationSettings } from '../utils/invitationFormats';
+import {
+  SAVED_INVITATION_SETTINGS_KEY,
+  loadInitialInvitationSettings,
+  toStoredInvitationSettings,
+} from '../utils/invitationPrintSettings';
 import {
   buildInvitationLayout,
   getEffectiveInvitationFontScale,
@@ -109,6 +115,7 @@ const FOLDED_PRODUCTS = {
     stateKey: 'envelopeSettings',
     stepTitle: MODAL_TEXTS.ENVELOPE_STEP_2_TITLE,
     previewCaptions: ENVELOPE_PREVIEW_CAPTIONS,
+    noticeTexts: ENVELOPE_NOTICE_TEXTS,
   },
   invitations: {
     fontRange: getInvitationFontScaleRange,
@@ -118,7 +125,8 @@ const FOLDED_PRODUCTS = {
     path: '/print-invitations',
     stateKey: 'invitationSettings',
     stepTitle: MODAL_TEXTS.INVITATION_STEP_2_TITLE,
-    previewCaptions: { ...ENVELOPE_PREVIEW_CAPTIONS, open: MODAL_TEXTS.INVITATION_PREVIEW_OPEN },
+    previewCaptions: INVITATION_PREVIEW_CAPTIONS,
+    noticeTexts: INVITATION_NOTICE_TEXTS,
   },
 };
 const isFoldedType = (type) => Object.prototype.hasOwnProperty.call(FOLDED_PRODUCTS, type);
@@ -242,32 +250,40 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // כשהחלון נטען. נשמר רק במעבר לתצוגה/להדפסה, שמוציא מהעמוד, ולכן העותק הזה לא מתיישן
   const [userLabelSettings] = useState(loadLabelPrintSettings);
   const [userEnvelopeSettings] = useState(loadEnvelopePrintSettings);
+  const [userInvitationSettings] = useState(loadInvitationPrintSettings);
   // הבחירות של סוג ההדפסה, והבחירות של הסוג השני כ-fallback לכל מפתח (ר' printChoices.js).
-  // הזמנות: קודם מהמעטפות ואחר כך מהמדבקות. הבחירות השמורות של ההזמנות עצמן (primary)
-  // מתווספות עם השמירה שלהן בשרת
+  // הזמנות: הבחירות השמורות של ההזמנות, ולכל מפתח שחסר - קודם מהמעטפות ואחר כך מהמדבקות
   const savedChoicesFor = (type) => {
-    if (type === 'invitations') return { primary: {}, fallback: [userEnvelopeSettings, userLabelSettings] };
+    if (type === 'invitations') return { primary: userInvitationSettings, fallback: [userEnvelopeSettings, userLabelSettings] };
     return type === 'envelopes'
       ? { primary: userEnvelopeSettings, fallback: userLabelSettings }
       : { primary: userLabelSettings, fallback: userEnvelopeSettings };
   };
 
-  // חזרה מ"שינוי הגדרות הדפסה" בעמוד המעטפות. נקרא פעם אחת, לפני שהמפתחות נמחקים
-  const [returningToEnvelopes] = useState(() => sessionStorage.getItem('fromPreview') === 'true'
-    && sessionStorage.getItem('savedPrintType') === 'envelopes');
+  // חזרה מ"שינוי הגדרות הדפסה" בעמוד המעטפות או ההזמנות. נקרא פעם אחת, לפני שהמפתחות נמחקים.
+  // returningType: הסוג שחוזרים אליו, או null
+  const [returningType] = useState(() => {
+    if (sessionStorage.getItem('fromPreview') !== 'true') return null;
+    const type = sessionStorage.getItem('savedPrintType');
+    return isFoldedType(type) ? type : null;
+  });
+  const returningToEnvelopes = returningType === 'envelopes';
   // מה שנבחר לפני המעבר לתצוגה המקדימה, או הבחירה השמורה בשרת, או ברירות המחדל.
   // פרטי השולחים תמיד מהשמירה שלהם (ר' envelopePrintSettings.js)
   const [envelopeSettings, setEnvelopeSettings] = useState(
     () => loadInitialEnvelopeSettings({ returning: returningToEnvelopes, saved: userEnvelopeSettings.envelope }),
   );
-  // ההגדרות של ההזמנה. השולחים - אותם שולחים שמורים כמו במעטפות (senderStore)
-  const [invitationSettings, setInvitationSettings] = useState(
-    () => ({ ...createDefaultInvitationSettings(), senders: loadSavedSenders() }),
-  );
+  // ההגדרות של ההזמנה: בחזרה מהתצוגה, או השמורות של ההזמנות, או - בפעם הראשונה - ברירות
+  // המחדל עם בחירות השולח מהמעטפות. השולחים - אותם שולחים שמורים כמו במעטפות (senderStore)
+  const [invitationSettings, setInvitationSettings] = useState(() => loadInitialInvitationSettings({
+    returning: returningType === 'invitations',
+    saved: userInvitationSettings.invitation,
+    savedEnvelope: userEnvelopeSettings.envelope,
+  }));
 
   // סוג ההדפסה שהבחירות שבחלון שייכות לו כרגע. בהתחלה מדבקות, או מעטפות בחזרה מעמוד
   // המעטפות. במעבר לסוג אחר בשלב 1 הבחירות מוחלפות (ר' switchChoicesTo)
-  const loadedTypeRef = useRef(returningToEnvelopes ? 'envelopes' : 'labels');
+  const loadedTypeRef = useRef(returningType ?? 'labels');
   // שינויים שלא נשמרו (לא עברו לתצוגה/להדפסה), לכל סוג - כדי שמעבר למעטפות וחזרה
   // למדבקות לא יאבד אותם. בזיכרון בלבד: לא נשמרים לשום מקום
   const choiceDraftsRef = useRef({});
@@ -355,7 +371,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // עצמה, או אחרי התנתקות) היה גובר בפעם הבאה על הבחירות השמורות של המשתמשת - או
   // אפילו עובר למשתמשת אחרת שמתחברת באותה לשונית
   useEffect(() => {
-    ['savedPrintType', SAVED_ENVELOPE_SETTINGS_KEY, 'savedLabelSize', 'savedCustomFormat', ...RETURN_CHOICE_KEYS]
+    ['savedPrintType', SAVED_ENVELOPE_SETTINGS_KEY, SAVED_INVITATION_SETTINGS_KEY, 'savedLabelSize', 'savedCustomFormat', ...RETURN_CHOICE_KEYS]
       .forEach((key) => sessionStorage.removeItem(key));
   }, []);
 
@@ -412,7 +428,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
     ));
   };
 
-  const [printType, setPrintType] = useState(returningToEnvelopes ? 'envelopes' : 'labels');
+  const [printType, setPrintType] = useState(returningType ?? 'labels');
   // מעטפות או הזמנות: כל מה שמשותף להם בחלון. foldedProduct / foldedSettings - של הסוג שנבחר
   const isFolded = isFoldedType(printType);
   const isInvitations = printType === 'invitations';
@@ -494,8 +510,10 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
   // המעבר לעמוד המעטפות או ההזמנות. הזרימה של המדבקות למטה לא עוברת כאן בכלל
   const goToFolded = (autoPrint) => {
     // כל הבחירות נזכרות כמו במדבקות, אבל בשדה של המעטפות - הבחירות של המדבקות לא משתנות.
-    // השולחים לא כאן (ר' toStoredEnvelopeSettings). השמירה של ההזמנות מתווספת עם השמירה שלהן בשרת
-    if (!isInvitations) saveEnvelopePrintSettings({ ...currentChoices(), envelope: toStoredEnvelopeSettings(envelopeSettings) });
+    // ההזמנות נשמרות בשדה שלהן, כך ששינוי באחד לא משנה את השני. השולחים לא כאן (ר'
+    // toStoredEnvelopeSettings / toStoredInvitationSettings)
+    if (isInvitations) saveInvitationPrintSettings({ ...currentChoices(), invitation: toStoredInvitationSettings(invitationSettings) });
+    else saveEnvelopePrintSettings({ ...currentChoices(), envelope: toStoredEnvelopeSettings(envelopeSettings) });
     const textStyle = { fontType, englishFontType, fontScale, fontWeight: effectiveFontWeight, letterSpacing, emptyLineWhenNoAddress, greetingShow, greetingSeparateLine, greetingAlign };
     saveSelectedRows(rowsToPrint);
     navigate(foldedProduct.path, {
@@ -871,6 +889,7 @@ export default function PrintModal({ open, onClose, selectedRows, records: allRe
                   textOptions={envelopeTextOptions}
                   getPrintFlag={envelopePrintFlag}
                   captions={foldedProduct.previewCaptions}
+                  noticeTexts={foldedProduct.noticeTexts}
                 />
               ) : (
                 <LabelSheetPreview labelSize={labelSize} customFormat={customFormat} />

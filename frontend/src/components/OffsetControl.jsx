@@ -23,7 +23,7 @@ export function describeOffset(offset) {
   return x === 0 && y === 0 ? MODAL_TEXTS.OFFSET_NONE : MODAL_TEXTS.OFFSET_STATUS({ x, y });
 }
 
-export default function OffsetControl({ id, label, value, applied = null, onChange }) {
+export default function OffsetControl({ id, label, value, applied = null, note = null, onChange }) {
   const offset = normalizeOffset(value);
   const move = (dx, dy) => onChange({ x: round(offset.x + dx), y: round(offset.y + dy) });
   const atLimit = Boolean(applied) && (Math.abs(applied.x - offset.x) > 1e-6 || Math.abs(applied.y - offset.y) > 1e-6);
@@ -64,6 +64,10 @@ export default function OffsetControl({ id, label, value, applied = null, onChan
           {MODAL_TEXTS.OFFSET_RESET}
         </Button>
       </Stack>
+      {/* note - הערה קבועה מתחת לחצים (בשולח שעל הלשונית: לפי איזו תצוגה לקרוא את הכיוון) */}
+      {note && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} data-offset-note="">{note}</Typography>
+      )}
       {atLimit && (
         <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{MODAL_TEXTS.OFFSET_AT_LIMIT}</Typography>
       )}

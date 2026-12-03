@@ -3,6 +3,7 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import PrintPreviewPage from './pages/PrintPreviewPage'; // עמוד חדש שניצור
 import EnvelopePrintPage from './pages/EnvelopePrintPage';
+import InvitationPrintPage from './pages/InvitationPrintPage';
 import RegisterPage from "./pages/RegisterPage";
 import Terms from "./pages/Terms";
 import SettingsPage from './pages/SettingsPage';
@@ -28,6 +29,10 @@ function App() {
         <Route
             path="/print-envelopes"
             element={loggedIn ? <EnvelopePrintPage /> : <Navigate to="/login" replace />}
+        />
+        <Route
+            path="/print-invitations"
+            element={loggedIn ? <InvitationPrintPage /> : <Navigate to="/login" replace />}
         />
         <Route path="/terms" element={<Terms />} />
         <Route

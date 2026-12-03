@@ -158,6 +158,20 @@ export const MODAL_TEXTS = {
   ].filter(Boolean).join(', '),
   OFFSET_AT_LIMIT: "הגיע לגבול - הטקסט לא זז יותר בכיוון הזה.",
   INVITATION_TEXT_OVERLAP: "השולח בפינה וכתובת הנמען עלולים לחפוף. כדאי להזיז אחד מהם או להקטין את הכתב.",
+  INVITATION_PREVIEW_SINGLE: "הזמנה",
+  INVITATION_PLACEMENT_FLAP: "על הלשונית (גב ההזמנה)",
+  INVITATION_FLAP_SENDER_DIRECTION_NOTE: "הכיוון לפי ההזמנה המקופלת – ראו תצוגת הגב",
+  INVITATION_SENDER_OVERFLOW: "טקסט השולח לא נכנס בשטח הלשונית. כדאי להקטין את הכתב, להגדיל את גובה הלשונית או לקצר את הכתובת.",
+  // count: בעמוד ההדפסה - בכמה הזמנות. null בחלון ההגדרות, שבו מוצג נמען אחד
+  INVITATION_RECIPIENT_OVERFLOW: (count) => {
+    let where = 'כתובת הנמען';
+    if (count === 1) where = 'בהזמנה אחת כתובת הנמען';
+    else if (count > 1) where = `ב-${count} הזמנות כתובת הנמען`;
+    return `${where} לא נכנסת במלואה, בדרך כלל בגלל שורה ארוכה שנשברה. כדאי להקטין את הכתב או לקצר את השורה. ההדפסה אפשרית גם כך.`;
+  },
+  INVITATION_PRINT_BUTTON: "הדפס הזמנות",
+  INVITATION_PRINT_HINT: (widthMm, heightMm) => `גודל הדף: \u2066${widthMm}×${heightMm}\u2069 מ"מ – יש לבחור את הגודל הזה בהגדרות המדפסת. מומלץ להדפיס קודם על דף רגיל ולהשוות להזמנה.`,
+  INVITATION_NOTHING_TO_PRINT: "אין מה להדפיס. חזרי לטבלה ובדקי את הנמענים ואת המידות.",
 
   BUTTON_CANCEL: "ביטול",
   BUTTON_NEXT: "המשך",
