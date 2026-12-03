@@ -19,6 +19,7 @@ const INVITATION_PRODUCT = {
   }),
   saveSettingsForReturn: saveInvitationSettingsForReturn,
   buildLayout: buildInvitationLayout,
+  showBarcodes: true,
   hint: (pass) => MODAL_TEXTS.INVITATION_PRINT_HINT(pass.pageWidthMm, pass.pageHeightMm),
   texts: {
     printButton: MODAL_TEXTS.INVITATION_PRINT_BUTTON,

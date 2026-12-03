@@ -97,8 +97,63 @@ export function placeShipmentBarcode(panel, spec = BARCODE_SPEC, unitSize = null
   placement.footprint = rotation === 0
     ? { x: anchor.x, y: anchor.y - height, width, height }
     : { x: anchor.x - width, y: anchor.y, width, height };
-  placement.fits = side + width <= panel.width && bottom + height <= panel.height;
+  // בחלק שנגמר בקווי קיפול (הזמנה) - לא קרוב לקו יותר ממרווח הקיפול, למעלה ולמטה
+  const fold = panel.foldGapMm ?? 0;
+  placement.fits = side + width <= panel.width && bottom >= fold && bottom + height <= panel.height - fold;
   return placement;
+}
+
+// השטח שבו היחידה מותרת: החלק של הנמען, בלי מרווחי הקיפול למעלה ולמטה (בקואורדינטות המשטח).
+// מצויר בדף כמלבן שקוף כדי למדוד מול הגודל האמיתי של היחידה (טקסט רחב מהפסים, סיבוב)
+export function shipmentSafeArea(panel) {
+  const fold = panel.foldGapMm ?? 0;
+  return { x: panel.x, y: panel.y + fold, width: panel.width, height: Math.max(0, panel.height - 2 * fold) };
+}
+
+// ---- בדיקה ב-DOM: חפיפה עם טקסט הנמען, ויציאה מהחלק ----
+
+const TOLERANCE_PX = 0.5;
+const isEmptyRect = (rect) => !rect || rect.width <= 0 || rect.height <= 0;
+const overlapsRect = (a, b) => !isEmptyRect(a) && !isEmptyRect(b)
+  && a.left < b.right - TOLERANCE_PX && b.left < a.right - TOLERANCE_PX
+  && a.top < b.bottom - TOLERANCE_PX && b.top < a.bottom - TOLERANCE_PX;
+const insideRect = (inner, outer) => isEmptyRect(inner) || isEmptyRect(outer) || (
+  inner.left >= outer.left - TOLERANCE_PX && inner.right <= outer.right + TOLERANCE_PX
+  && inner.top >= outer.top - TOLERANCE_PX && inner.bottom <= outer.bottom + TOLERANCE_PX
+);
+
+// items: [{ unit, area, texts: [rect] }] (מלבנים של getBoundingClientRect). מחזירה בכמה דפים
+// היחידה חופפת לטקסט הנמען, ובכמה היא יוצאת מהשטח המותר. מלבן ריק (לא צויר) לא נספר
+export function findShipmentIssues(items) {
+  return (items ?? []).reduce((issues, { unit, area, texts = [] }) => ({
+    overlap: issues.overlap + (texts.some((text) => overlapsRect(unit, text)) ? 1 : 0),
+    outside: issues.outside + (insideRect(unit, area) ? 0 : 1),
+  }), { overlap: 0, outside: 0 });
+}
+
+// הטקסט בפועל של כל שורת נמען (לא תיבת השורה, שרוחבה כרוחב כל החזית)
+function textRects(sheet) {
+  const content = sheet.querySelector('[data-envelope-recipient-content]');
+  if (!content || typeof document.createRange !== 'function') return [];
+  return Array.from(content.children).map((line) => {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    return typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+  }).filter(Boolean);
+}
+
+// מודדת את כל היחידות בתוך container (עמוד ההדפסה). getBoundingClientRect כולל סיבובים
+export function measureShipmentIssues(container) {
+  if (!container) return { overlap: 0, outside: 0 };
+  const items = Array.from(container.querySelectorAll('[data-shipment-barcode]')).map((unit) => {
+    const sheet = unit.parentElement;
+    return {
+      unit: unit.getBoundingClientRect(),
+      area: sheet.querySelector('[data-shipment-area]')?.getBoundingClientRect() ?? null,
+      texts: textRects(sheet),
+    };
+  });
+  return findShipmentIssues(items);
 }
 
 function textStyle(pt, spec) {

@@ -227,6 +227,13 @@ export function recipientBlock(dimensions, offsetY) {
   };
 }
 
+// החלק של המשטח שבו נמצא הנמען (בקואורדינטות המשטח) - העוגן של ברקוד המשלוח (ר'
+// placeShipmentBarcode ב-ShipmentBarcode.jsx). rotationDeg - כיוון הקריאה של הנמען בחלק הזה.
+// foldGapMm - כשהחלק נגמר בקווי קיפול (בהזמנה): כמה לשמור מהם. משטח בלי השדה (גב) - בלי ברקוד
+export function recipientPanel(x, y, width, height, { rotationDeg = 0, foldGapMm = 0 } = {}) {
+  return { x, y, width, height, rotationDeg, foldGapMm };
+}
+
 function layoutRecipientOnly({ dimensions }) {
   const { widthMm, heightMm } = dimensions;
   return {
@@ -234,6 +241,7 @@ function layoutRecipientOnly({ dimensions }) {
       id: 'main',
       pageWidthMm: widthMm,
       pageHeightMm: heightMm,
+      recipientPanel: recipientPanel(0, 0, widthMm, heightMm),
       blocks: [recipientBlock(dimensions, 0)],
       guides: [{ points: rectanglePoints(0, 0, widthMm, heightMm), closed: true, dashed: false }],
     }],
@@ -330,6 +338,8 @@ function layoutOpenFlap({ dimensions, flapDepthMm, flapShape, senderCount, sende
       id: 'main',
       pageWidthMm: widthMm,
       pageHeightMm: heightMm + depth,
+      // החזית בלבד, מתחת ללשונית
+      recipientPanel: recipientPanel(0, depth, widthMm, heightMm),
       blocks: [flap.block, recipient],
       guides: [
         { points: rectanglePoints(0, depth, widthMm, heightMm), closed: true, dashed: false },
@@ -340,6 +350,7 @@ function layoutOpenFlap({ dimensions, flapDepthMm, flapShape, senderCount, sende
       front: {
         pageWidthMm: widthMm,
         pageHeightMm: heightMm,
+        recipientPanel: recipientPanel(0, 0, widthMm, heightMm),
         blocks: [recipientBlock(dimensions, 0)],
         guides: [{ points: envelopeOutline, closed: true, dashed: false }],
       },
@@ -397,6 +408,7 @@ function layoutFrontCorner({ dimensions, recipientTypography, senderTypography, 
       id: 'main',
       pageWidthMm: widthMm,
       pageHeightMm: heightMm,
+      recipientPanel: recipientPanel(0, 0, widthMm, heightMm),
       blocks: [senders, recipient],
       guides: [{ points: rectanglePoints(0, 0, widthMm, heightMm), closed: true, dashed: false }],
     }],

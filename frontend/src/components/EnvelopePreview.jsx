@@ -122,7 +122,8 @@ export const ENVELOPE_PREVIEW_CAPTIONS = {
 
 // showNotices={false} כשמי שמציג את התצוגה מציג את ההערות בעצמו (עמוד ההדפסה), כדי
 // שלא יופיעו פעמיים
-export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS, noticeTexts = ENVELOPE_NOTICE_TEXTS }) {
+// shipment - ברקוד המשלוח של הנמען שבתצוגה (בעמוד ההדפסה), כדי שהתצוגה תראה בדיוק מה שמודפס
+export default function EnvelopePreview({ layout, row, senders, textOptions, getPrintFlag, width, showNotices = true, captions = ENVELOPE_PREVIEW_CAPTIONS, noticeTexts = ENVELOPE_NOTICE_TEXTS, shipment = null }) {
   const [containerRef, overflow] = useEnvelopeOverflow({ layout, senders, textOptions, content: row });
 
   if (!layout) {
@@ -133,7 +134,7 @@ export default function EnvelopePreview({ layout, row, senders, textOptions, get
     );
   }
 
-  const sheetProps = { row, senders, textOptions, getPrintFlag, typography: layout.typography };
+  const sheetProps = { row, senders, textOptions, getPrintFlag, typography: layout.typography, shipment };
   const { finishedViews } = layout;
   const thumbnailWidth = Math.floor(width * THUMBNAIL_RATIO);
   const mainWidth = finishedViews ? width - thumbnailWidth - COLUMN_GAP_PX : width;

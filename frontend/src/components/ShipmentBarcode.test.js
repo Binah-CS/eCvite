@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client';
 import ShipmentBarcode, {
   barRuns,
   encodeBarcodeModules,
+  findShipmentIssues,
   getShipmentUnitMinSize,
   placeShipmentBarcode,
+  shipmentSafeArea,
 } from './ShipmentBarcode';
 import { BARCODE_SPEC, LABEL_GAP_MM } from '../utils/barcodeSpec';
 
@@ -227,5 +229,52 @@ describe('placement: bottom-left of the recipient panel, in the recipient readin
     expect(placeShipmentBarcode(null)).toBeNull();
     expect(placeShipmentBarcode({ ...panel, rotationDeg: 90 })).toBeNull();
     expect(placeShipmentBarcode({ ...panel, rotationDeg: -180 }, spec('horizontal'))).not.toBeNull();
+  });
+});
+
+describe('panels that end in fold lines (invitation front)', () => {
+  const size = getShipmentUnitMinSize(101);
+  const front = { x: 0, y: 40, width: 184, height: 133, rotationDeg: 0, foldGapMm: 3 };
+
+  test('the safe area leaves the fold gap at the top and bottom', () => {
+    expect(shipmentSafeArea(front)).toEqual({ x: 0, y: 43, width: 184, height: 127 });
+    expect(shipmentSafeArea({ ...front, foldGapMm: 0 })).toEqual({ x: 0, y: 40, width: 184, height: 133 });
+  });
+
+  test('a bottom distance smaller than the fold gap does not fit (a warning, no silent move)', () => {
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 5 }, size).fits).toBe(true);
+    expect(placeShipmentBarcode(front, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size).fits).toBe(false);
+    // אותו מרחק במעטפה (בלי קיפול) - בסדר
+    expect(placeShipmentBarcode({ ...front, foldGapMm: 0 }, { ...BARCODE_SPEC, edgeBottomMm: 2 }, size).fits).toBe(true);
+  });
+
+  test('a unit that would reach the top fold gap does not fit', () => {
+    const low = { ...front, height: size.heightMm + 5 + 1 }; // נכנס בחלק, אבל לא עם המרווח העליון
+    expect(placeShipmentBarcode({ ...low, foldGapMm: 0 }, BARCODE_SPEC, size).fits).toBe(true);
+    expect(placeShipmentBarcode(low, BARCODE_SPEC, size).fits).toBe(false);
+  });
+});
+
+describe('measured issues (rects from getBoundingClientRect)', () => {
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const area = rect(0, 0, 600, 400);
+
+  test('a unit clear of the text and inside the area: no issues', () => {
+    expect(findShipmentIssues([{ unit: rect(20, 300, 90, 60), area, texts: [rect(150, 150, 300, 30)] }])).toEqual({ overlap: 0, outside: 0 });
+  });
+
+  test('a unit touching a text line is counted once per page; a unit leaving the area too', () => {
+    const items = [
+      { unit: rect(20, 300, 90, 60), area, texts: [rect(100, 320, 300, 30), rect(100, 350, 300, 30)] },
+      { unit: rect(20, 360, 90, 60), area, texts: [] },
+      { unit: rect(20, 300, 90, 60), area, texts: [rect(110.2, 300, 50, 20)] }, // נוגע בתוך הסבולת
+    ];
+    expect(findShipmentIssues(items)).toEqual({ overlap: 1, outside: 1 });
+  });
+
+  test('nothing drawn (empty rects, as in jsdom): no issues', () => {
+    const empty = rect(0, 0, 0, 0);
+    expect(findShipmentIssues([{ unit: empty, area: empty, texts: [empty] }])).toEqual({ overlap: 0, outside: 0 });
+    expect(findShipmentIssues([])).toEqual({ overlap: 0, outside: 0 });
   });
 });
