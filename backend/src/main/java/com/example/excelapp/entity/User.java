@@ -65,6 +65,13 @@ public class User {
     @Column(name = "envelope_print_settings", length = 2000)
     private String envelopePrintSettings;
 
+    // אותו דבר לחלון "הזמנות (ללא מעטפה)" (כתב, גודל ועובי כתב, ריווח, מדפסת, גודל ההזמנה,
+    // הלשונית, החלק המתקפל פנימה, מיקום השולח וההיסטים). עמודה נפרדת מהמעטפות, כדי ששינוי
+    // באחד לא ישנה את השני. nullable, כמו envelopePrintSettings, כך ש-ddl-auto=update מוסיף
+    // אותה לטבלה קיימת. השולחים לא כאן - הם משותפים עם המעטפות (ר' senderStore.js)
+    @Column(name = "invitation_print_settings", length = 2000)
+    private String invitationPrintSettings;
+
     @PrePersist
     public void onCreate() {
         createdAt = LocalDateTime.now();
