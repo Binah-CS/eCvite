@@ -19,6 +19,25 @@
 @import '@fontsource/secular-one/400.css';
 @import '@fontsource/playpen-sans-hebrew/400.css';
 @import '@fontsource/playpen-sans-hebrew/700.css';
+@import '@fontsource/bona-nova/400.css';
+@import '@fontsource/bona-nova/700.css';
+
+/* הדסים (Culmus 0.140, culmus.sourceforge.io) - אין לו חבילת fontsource, ולכן הקבצים בתיקייה
+   hadasim-clm, יחד עם קובצי הרישיון (GPL עם font exception). עברית ואנגלית באותו קובץ */
+@font-face {
+  font-family: 'Hadasim CLM';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('./hadasim-clm/hadasim-clm-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Hadasim CLM';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('./hadasim-clm/hadasim-clm-700-normal.woff2') format('woff2');
+}
 
 /* אנגלית בלבד */
 @import '@fontsource/parisienne/400.css';

@@ -22,10 +22,12 @@ const FONT_ROWS = [
   { id: 'tahoma', displayName: 'Tahoma', family: 'Tahoma', fallback: 'sans-serif', category: 'regular', scripts: ['he', 'en'], legacyValues: ['Tahoma, sans-serif'] },
   { id: 'heebo', displayName: 'Heebo', family: '"Heebo"', fallback: 'sans-serif', category: 'regular', scripts: ['he', 'en'] },
   { id: 'rubik', displayName: 'Rubik', family: '"Rubik"', fallback: 'sans-serif', category: 'regular', scripts: ['he', 'en'] },
+  { id: 'hadasim-clm', displayName: 'Hadasim', family: '"Hadasim CLM"', fallback: 'sans-serif', category: 'regular', scripts: ['he', 'en'] },
   { id: 'courier-new', displayName: 'Courier New', family: '"Courier New"', fallback: 'monospace', category: 'regular', scripts: ['he', 'en'], hidden: true, legacyValues: ['"Courier New", monospace'] },
 
   { id: 'david-libre', displayName: 'David Libre', family: '"David Libre"', fallback: 'serif', category: 'festive', scripts: ['he', 'en'] },
   { id: 'frank-ruhl-libre', displayName: 'Frank Ruhl Libre', family: '"Frank Ruhl Libre"', fallback: 'serif', category: 'festive', scripts: ['he', 'en'] },
+  { id: 'bona-nova', displayName: 'Bona Nova', family: '"Bona Nova"', fallback: 'serif', category: 'festive', scripts: ['he', 'en'] },
   { id: 'suez-one', displayName: 'Suez One', family: '"Suez One"', fallback: 'serif', category: 'festive', scripts: ['he', 'en'] },
   { id: 'secular-one', displayName: 'Secular One', family: '"Secular One"', fallback: 'sans-serif', category: 'festive', scripts: ['he', 'en'] },
   { id: 'david', displayName: 'David', family: 'David', fallback: 'serif', category: 'festive', scripts: ['he', 'en'], hidden: true, legacyValues: ['David, serif'] },
