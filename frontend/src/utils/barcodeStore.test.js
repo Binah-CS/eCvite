@@ -5,6 +5,7 @@ import {
   getAddressStatus,
   hasValidLuhn,
   isValidBarcode,
+  listRowsWithoutBarcode,
   loadBarcodeStore,
   lookupShipmentBarcode,
   normalizeHeader,
@@ -177,6 +178,23 @@ describe('what is printed for a recipient', () => {
   test('summary against the recipients being printed', () => {
     const rows = [cohen, { ...cohen, hashCode: 'h2', houseNo: '99' }, { hashCode: 'h9' }, { lastName: 'חדש' }];
     expect(summarizeForRows(rows, store)).toEqual({ matched: 2, withoutBarcode: 2, addressChanged: 1, addressUnknown: 0 });
+  });
+
+  test('the rows without a barcode, in print order: not in the file, or no hashCode', () => {
+    const notInFile = { hashCode: 'h9' };
+    const noKey = { lastName: 'חדש' };
+    const changed = { ...cohen, hashCode: 'h2', houseNo: '99' };
+    const rows = [notInFile, cohen, noKey, changed];
+    // אותם נמענים שנספרים ב-withoutBarcode, באותו סדר כמו בהדפסה; כתובת שהשתנתה - יש ברקוד
+    expect(listRowsWithoutBarcode(rows, store)).toEqual([notInFile, noKey]);
+    expect(listRowsWithoutBarcode(rows, store)).toHaveLength(summarizeForRows(rows, store).withoutBarcode);
+    expect(listRowsWithoutBarcode(rows, store)[0]).toBe(notInFile); // השורות עצמן, לא עותקים
+  });
+
+  test('without rows: an empty list; without a store: every row', () => {
+    expect(listRowsWithoutBarcode([], store)).toEqual([]);
+    expect(listRowsWithoutBarcode(null, store)).toEqual([]);
+    expect(listRowsWithoutBarcode([cohen], null)).toEqual([cohen]);
   });
 });
 

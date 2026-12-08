@@ -4,11 +4,16 @@ import ShipmentBarcode, {
   barRuns,
   encodeBarcodeModules,
   findShipmentIssues,
+  formatShipmentCode,
   getShipmentUnitMinSize,
   placeShipmentBarcode,
   shipmentSafeArea,
 } from './ShipmentBarcode';
-import { BARCODE_SPEC, LABEL_GAP_MM } from '../utils/barcodeSpec';
+import * as barcodeSpec from '../utils/barcodeSpec';
+
+const {
+  BARCODE_SPEC, BAR_HEIGHT_MM, BAR_MODULE_MM, MIN_BAR_HEIGHT_MM, QUIET_MODULES, ROW_GAP_MM, textLineMm,
+} = barcodeSpec;
 
 // ציור אמיתי (React בלי ספריות נוספות), כמו EnvelopeSheet.test.js
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,51 +71,220 @@ describe('CODE128C encoding', () => {
   });
 });
 
+describe('formatShipmentCode', () => {
+  test.each([
+    ['422584341537', '4225 8434 1537'], // 12 ספרות - הדוגמה מהעיצוב
+    ['1234567', '1234 567'], // 7 - הקבוצה האחרונה קצרה, משמאל לימין
+    ['1234', '1234'], // 4 - קבוצה אחת, בלי רווח
+    ['12345', '1234 5'],
+    ['', ''],
+  ])('%s -> "%s"', (value, expected) => {
+    expect(formatShipmentCode(value)).toBe(expected);
+  });
+
+  test('spaces in the input are removed first; null/undefined give an empty string', () => {
+    expect(formatShipmentCode(' 4225 84 341537 ')).toBe('4225 8434 1537');
+    expect(formatShipmentCode('4225\t8434\n1537')).toBe('4225 8434 1537');
+    expect(formatShipmentCode(null)).toBe('');
+    expect(formatShipmentCode(undefined)).toBe('');
+    expect(formatShipmentCode(422584341537)).toBe('4225 8434 1537');
+  });
+});
+
+// המידה במ"מ מתוך style ("4.2333mm" -> 4.2333)
+const mmOf = (value) => {
+  expect(value).toMatch(/^[\d.]+mm$/);
+  return parseFloat(value);
+};
+const BLACK = 'rgb(0, 0, 0)';
+const WHITE = 'rgb(255, 255, 255)';
+
+// ציור כפונקציה (בלי DOM) - לסגנונות ש-jsdom לא מכיר ומשמיט, כמו print-color-adjust
+function findElement(node, predicate) {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) return node.map((child) => findElement(child, predicate)).find(Boolean) ?? null;
+  if (node.props && predicate(node.props)) return node;
+  return findElement(node.props?.children, predicate);
+}
+
 describe('the rendered unit', () => {
   test.each(BARCODES)('%s: bars in mm, no smoothing, no horizontal stretching', (value) => {
     const unit = drawUnit({ barcode: value, codedAddress: '6100-830-12א' });
-    const svg = unit.querySelector('svg');
+    // ה-svg של הפסים (יש עוד svg - אייקון הטלפון)
+    const svg = unit.querySelector('[data-shipment-bars] svg');
     expect(svg.getAttribute('viewBox')).toBe('0 0 101 1');
     expect(svg.getAttribute('preserveAspectRatio')).toBe('none');
     expect(svg.getAttribute('shape-rendering')).toBe('crispEdges');
-    expect(svg.style.width).toBe('17.17mm'); // 101 × 0.17
-    expect(svg.style.height).toBe('8mm');
-    // שוליים לבנים: 10 פסים צרים בכל צד, סך הכול כ-20.57 מ"מ
-    expect(unit.querySelector('[data-shipment-bars]').style.padding).toBe('0px 1.7mm');
+    expect(BAR_MODULE_MM).toBe(0.254);
+    expect(svg.style.width).toBe('25.654mm'); // 101 × 0.254
+    expect(svg.style.height).toBe(`${BAR_HEIGHT_MM}mm`);
+    expect(svg.style.height).toBe('9.03mm');
+    // שוליים לבנים: 10 פסים צרים בכל צד, סך הכול כ-30.73 מ"מ
+    expect(QUIET_MODULES).toBe(10);
+    expect(unit.querySelector('[data-shipment-bars]').style.padding).toBe('0px 2.54mm');
     const rects = [...svg.querySelectorAll('rect')];
     expect(rects).toHaveLength(barRuns(encodeBarcodeModules(value)).length);
     expect(rects[0].getAttribute('x')).toBe('0');
     expect(rects[0].getAttribute('width')).toBe('2'); // Start-C מתחיל ב-11
+    // הערך המקודד - הגולמי, בלי רווחים
+    expect(svg.getAttribute('aria-label')).toBe(value);
   });
 
-  test('order: sender line, bars, number, coded address; fixed font sizes', () => {
+  test('order: band, confirm, phone, bars, number, coded address; fixed font sizes, weight and direction', () => {
     const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
     expect([...unit.children].map((child) => Object.keys(child.dataset)[0])).toEqual([
-      'shipmentLabel', 'shipmentBars', 'shipmentNumber', 'shipmentCode',
+      'shipmentLabel', 'shipmentConfirm', 'shipmentPhone', 'shipmentBars', 'shipmentNumber', 'shipmentCode',
     ]);
-    const label = unit.querySelector('[data-shipment-label]');
-    expect(label.textContent).toBe(BARCODE_SPEC.senderLabel);
-    expect(label.textContent).toContain('Click Post');
-    expect(label.style.fontSize).toBe('6pt');
-    expect(unit.querySelector('[data-shipment-number]').textContent).toBe(BARCODES[0]);
-    expect(unit.querySelector('[data-shipment-number]').style.fontSize).toBe('7pt');
-    expect(unit.querySelector('[data-shipment-code]').textContent).toBe('6100-830-12א');
-    expect(unit.querySelector('[data-shipment-code]').style.fontSize).toBe('6pt');
+    const row = (name) => unit.querySelector(`[data-shipment-${name}]`);
+
+    // הפס העליון: הטקסט במרכז בין שני קווים לבנים
+    const band = row('label');
+    expect(band.textContent).toBe(BARCODE_SPEC.carrierName);
+    expect(band.textContent).toBe('קליק פוסט');
+    const [ruleBefore, carrier, ruleAfter] = band.children;
+    expect(band.children).toHaveLength(3);
+    [ruleBefore, ruleAfter].forEach((rule) => {
+      expect(rule.textContent).toBe('');
+      expect(rule.style.flexGrow).toBe('1');
+      expect(rule.style.borderTop).toBe('0.2mm solid #ffffff');
+    });
+    expect(carrier.style.fontSize).toBe('8pt');
+    expect(carrier.style.fontWeight).toBe('bold');
+    expect(carrier.style.direction).toBe('rtl');
+
+    expect(row('confirm').textContent).toBe('נא אשרו את קבלת ההזמנה');
+    expect(row('confirm').textContent).toBe(BARCODE_SPEC.confirmText);
+    expect(row('confirm').style.fontSize).toBe('7pt');
+    expect(row('confirm').style.fontWeight).toBe('normal');
+    expect(row('confirm').style.direction).toBe('rtl');
+
+    expect(row('phone').textContent).toBe('054-859-2344');
+    expect(row('phone').textContent).toBe(BARCODE_SPEC.contactPhone);
+    expect(row('phone').style.fontSize).toBe('10pt');
+    expect(row('phone').style.fontWeight).toBe('bold');
+    expect(row('phone').style.direction).toBe('ltr');
+
+    expect(row('number').textContent).toBe('1000 0000 0008');
+    expect(row('number').style.fontSize).toBe('10pt');
+    expect(row('number').style.fontWeight).toBe('bold');
+    expect(row('number').style.direction).toBe('ltr');
+
+    expect(row('code').textContent).toBe('6100-830-12א');
+    expect(row('code').style.fontSize).toBe('6.5pt');
+    expect(row('code').style.fontWeight).toBe('normal');
+    expect(row('code').style.direction).toBe('ltr');
+
     expect(unit.style.direction).toBe('ltr');
-    [label, unit.querySelector('[data-shipment-code]')].forEach((line) => expect(line.style.whiteSpace).toBe('nowrap'));
+    [carrier, row('confirm'), row('phone'), row('number'), row('code')].forEach((line) => expect(line.style.whiteSpace).toBe('nowrap'));
   });
 
-  test('at least 2mm between the sender line and the bars', () => {
-    expect(LABEL_GAP_MM).toBeGreaterThanOrEqual(2);
-    const label = drawUnit({ barcode: BARCODES[0] }).querySelector('[data-shipment-label]');
-    expect(label.style.marginBottom).toBe(`${LABEL_GAP_MM}mm`);
-    expect(label.nextElementSibling.dataset.shipmentBars).toBe('');
+  test(`${ROW_GAP_MM}mm between every two rows; the phone row comes right before the bars`, () => {
+    expect(ROW_GAP_MM).toBe(0.3);
+    const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
+    const [band, ...rows] = [...unit.children];
+    expect(band.style.marginTop).toBe('');
+    rows.forEach((row) => expect(row.style.marginTop).toBe(`${ROW_GAP_MM}mm`));
+    const bars = unit.querySelector('[data-shipment-bars]');
+    expect(bars.previousElementSibling.dataset.shipmentPhone).toBe('');
+    expect(bars.nextElementSibling.dataset.shipmentNumber).toBe('');
   });
 
-  test('empty coded address: no line for it', () => {
+  test('a fixed 40 × 30mm label with a thin black frame (border-box: the frame is inside the size)', () => {
+    const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
+    expect(unit.style.width).toBe('40mm');
+    expect(unit.style.height).toBe('30mm');
+    expect(unit.style.boxSizing).toBe('border-box');
+    expect(unit.style.borderWidth).toBe('0.3mm');
+    expect(unit.style.borderStyle).toBe('solid');
+    expect([BLACK, '#000000']).toContain(unit.style.borderColor);
+    // הפס השחור ממלא את כל הרוחב שבתוך המסגרת
+    expect(unit.querySelector('[data-shipment-label]').style.alignSelf).toBe('stretch');
+  });
+
+  test('the rows add up to the label height (30mm): border, band, rows, gaps, bars and bottom padding', () => {
+    const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
+    const [band, confirm, phone, bars, number, code] = [...unit.children];
+    const bandHeight = 2 * mmOf(band.style.paddingTop.replace(/^0px$/, '0mm')) + mmOf(band.children[1].style.height);
+    expect(band.style.paddingTop).toBe(band.style.paddingBottom);
+    const total = 2 * mmOf(unit.style.borderWidth)
+      + bandHeight
+      + [confirm, phone, number, code].reduce((sum, row) => sum + mmOf(row.style.height) + mmOf(row.style.marginTop), 0)
+      + mmOf(bars.style.marginTop) + mmOf(bars.querySelector('svg').style.height)
+      + mmOf(unit.style.paddingBottom);
+    expect(total).toBeLessThanOrEqual(30);
+    expect(total).toBeGreaterThan(29.99); // גובה הפסים מעוגל כלפי מטה ל-0.01
+  });
+
+  test(`bar height: what is left of the label, about 9.03mm, never under ${MIN_BAR_HEIGHT_MM}mm`, () => {
+    expect(MIN_BAR_HEIGHT_MM).toBe(8);
+    expect(BAR_HEIGHT_MM).toBeGreaterThanOrEqual(MIN_BAR_HEIGHT_MM);
+    expect(BAR_HEIGHT_MM).toBeCloseTo(9.03, 2);
+    expect(BARCODE_SPEC.barHeightMm).toBe(BAR_HEIGHT_MM);
+  });
+
+  test('the phone icon is no taller than the phone row, and the row is exactly one 10pt line', () => {
+    const phone = drawUnit({ barcode: BARCODES[0] }).querySelector('[data-shipment-phone]');
+    const rowHeight = mmOf(phone.style.height);
+    expect(rowHeight).toBeCloseTo(textLineMm(10), 3); // 4.2333
+    expect(phone.style.alignItems).toBe('center');
+    const icon = phone.querySelector('[data-shipment-phone-icon]');
+    expect(phone.firstElementChild).toBe(icon); // האייקון משמאל למספר
+    expect(mmOf(icon.style.height)).toBeLessThanOrEqual(rowHeight);
+    expect(mmOf(icon.style.width)).toBeLessThanOrEqual(rowHeight);
+    expect(icon.style.height).toBe(`${Math.round(BARCODE_SPEC.phoneIconMm * 10000) / 10000}mm`);
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    // השורה באותו גובה כמו שורת המספר (אותו כתב) - האייקון לא הגדיל אותה
+    expect(phone.style.height).toBe(phone.parentElement.querySelector('[data-shipment-number]').style.height);
+  });
+
+  test('black and white only: no gray anywhere, white only inside the black band', () => {
+    expect(barcodeSpec.CODE_COLOR).toBeUndefined();
+    const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
+    const band = unit.querySelector('[data-shipment-label]');
+    const elements = [unit, ...unit.querySelectorAll('*')];
+    const insideBand = (element) => band.contains(element) && element !== band;
+    // כל צבע טקסט: שחור, ובתוך הפס - לבן. רשימה אחת, כך שכשל מראה בדיוק איזה רכיב
+    const wrongColors = elements
+      .map((element) => ({ element, color: element.style.color, allowed: insideBand(element) ? ['', WHITE] : ['', BLACK] }))
+      .filter(({ color, allowed }) => !allowed.includes(color))
+      .map(({ element, color }) => `${element.tagName} ${Object.keys(element.dataset).join(',')}: ${color}`);
+    expect(wrongColors).toEqual([]);
+    elements.forEach((element) => {
+      expect(['', BLACK, WHITE]).toContain(element.style.backgroundColor);
+      expect(element.style.opacity).toBe('');
+    });
+    // יש לבן בפס בפועל (הבדיקה לא ריקה)
+    expect(elements.filter(insideBand).some((element) => element.style.color === WHITE)).toBe(true);
+    expect(band.style.backgroundColor).toBe(BLACK);
+    expect(unit.querySelector('[data-shipment-code]').style.color).toBe(BLACK);
+    unit.querySelectorAll('[data-shipment-bars] rect').forEach((rect) => expect(rect.getAttribute('fill')).toBe('#000000'));
+  });
+
+  test('the black band (and the label) ask the browser to print their background', () => {
+    // jsdom משמיט print-color-adjust מה-style, ולכן בודקים את מה שהרכיב מחזיר
+    const tree = ShipmentBarcode({ barcode: BARCODES[0], codedAddress: '1' });
+    const band = findElement(tree, (props) => 'data-shipment-label' in props);
+    expect(band.props.style).toEqual(expect.objectContaining({
+      backgroundColor: '#000000', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact',
+    }));
+    expect(tree.props.style).toEqual(expect.objectContaining({ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }));
+  });
+
+  test('empty coded address: no code line, but its place is kept, so the label keeps its size', () => {
+    const full = drawUnit({ barcode: BARCODES[0], codedAddress: '6100-830-12א' });
+    const fullChildren = [...full.children].map((child) => child.style.height);
+    const codeHeight = full.querySelector('[data-shipment-code]').style.height;
+
     const unit = drawUnit({ barcode: BARCODES[0], codedAddress: '' });
     expect(unit.querySelector('[data-shipment-code]')).toBeNull();
-    expect(unit.children).toHaveLength(3);
+    expect(unit.children).toHaveLength(6);
+    const placeholder = unit.lastElementChild;
+    expect(placeholder.textContent).toBe('');
+    expect(placeholder.getAttribute('aria-hidden')).toBe('true');
+    expect(placeholder.style.height).toBe(codeHeight);
+    expect([...unit.children].map((child) => child.style.height)).toEqual(fullChildren);
+    expect(unit.style.height).toBe('30mm');
+    expect(unit.querySelector('[data-shipment-bars] svg').style.height).toBe(`${BAR_HEIGHT_MM}mm`);
   });
 
   test('a value that cannot be encoded: nothing at all', () => {
@@ -182,9 +356,14 @@ describe('placement: the chosen corner of the recipient panel, in the recipient 
   const size = getShipmentUnitMinSize(101);
   const spec = (orientation) => ({ ...BARCODE_SPEC, orientation, edgeSideMm: 5, edgeTopMm: 5, edgeBottomMm: 5 });
 
-  test('the minimum unit width is the bars plus the quiet zones (about 20.57mm)', () => {
-    expect(size.widthMm).toBeCloseTo(20.57, 6);
-    expect(size.heightMm).toBeGreaterThan(BARCODE_SPEC.barHeightMm + BARCODE_SPEC.labelGapMm);
+  test('the unit size is the fixed label (40 × 30mm); bars wider than the label widen it', () => {
+    expect(size).toEqual({ widthMm: 40, heightMm: 30 });
+    // הפסים עם השוליים הלבנים והמסגרת: (101 + 20) × 0.254 + 0.6 = 31.334 - נכנסים בתווית
+    expect((101 + 2 * QUIET_MODULES) * BAR_MODULE_MM + 2 * BARCODE_SPEC.borderMm).toBeCloseTo(31.334, 6);
+    // ערך ארוך במיוחד: הרוחב הוא של הפסים עם השוליים הלבנים, כמו קודם
+    expect(getShipmentUnitMinSize(200).widthMm).toBeCloseTo((200 + 20) * 0.254 + 0.6, 6);
+    expect(getShipmentUnitMinSize(200).heightMm).toBe(30);
+    expect(size.heightMm).toBeGreaterThan(BAR_HEIGHT_MM);
   });
 
   test('no choice, or an unknown corner: top-right', () => {

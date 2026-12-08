@@ -21,15 +21,18 @@ import { getExcelColumns } from '../services/excelColumnsCache';
 import { NO_SHIPMENT_ISSUES, measureShipmentIssues } from './ShipmentBarcode';
 import { isBarcodeFeatureEnabled } from '../utils/barcodeSpec';
 import { MODAL_TEXTS } from '../pages/HardCodePage';
-import { buildNameLine, detectPrintLanguage } from '../pages/PrintPreviewPage';
+import { buildNameLine, detectPrintLanguage, splitHebrewGreeting } from '../pages/PrintPreviewPage';
 import { createPrintFlagGetter } from './EnvelopeSheet';
 
 const INVALID_EXAMPLES = 5;
 const MISSING_NAMES_SHOWN = 20;
 
-// השם כפי שהוא מודפס (בלי פנייה באנגלית). בלי שם - המפתח, ואם גם הוא חסר - "(בלי שם)"
+// השם בלבד: כפי שהוא מודפס, אבל בלי "לכבוד" (ובלי פנייה באנגלית). בלי שם - המפתח, ואם גם
+// הוא חסר - "(בלי שם)"
 function recipientName(row, getPrintFlag) {
-  const name = buildNameLine(row, getPrintFlag, detectPrintLanguage(row, getPrintFlag), '').trim();
+  const printLanguage = detectPrintLanguage(row, getPrintFlag);
+  const fullLine = buildNameLine(row, getPrintFlag, printLanguage, '');
+  const name = splitHebrewGreeting(fullLine, printLanguage, false, false).nameLine.trim();
   return name || row?.hashCode || MODAL_TEXTS.BARCODE_MISSING_NO_NAME;
 }
 
