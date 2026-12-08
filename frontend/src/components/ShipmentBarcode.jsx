@@ -1,6 +1,10 @@
 // src/components/ShipmentBarcode.jsx
-// יחידת ברקוד המשלוח: שורת השולח, הפסים, המספר הקריא וקוד הכתובת - רכיב אחד לכל מוצר
-// (הזמנות, מעטפות, ובהמשך עוד), שמופעל בדגל showBarcodes של המוצר. כל המידות ב-barcodeSpec.js.
+// תווית ברקוד המשלוח: מסגרת שחורה בגודל קבוע, ובה מלמעלה למטה - פס "קליק פוסט", "נא אשרו",
+// טלפון, הפסים, המספר הקריא (בקבוצות של 4) וקוד הכתובת. רכיב אחד לכל מוצר (הזמנות, מעטפות,
+// ובהמשך עוד), שמופעל בדגל showBarcodes של המוצר. כל המידות והטקסטים ב-barcodeSpec.js.
+//
+// לכל שורה גובה קבוע (גובה שורה של הכתב שלה), כך שהתווית תמיד בגודל של barcodeSpec - גם
+// בלי קוד כתובת. הפס העליון ב-print-color-adjust: exact, כי בלי זה דפדפנים לא מדפיסים רקע.
 //
 // הפסים מצוירים כאן ב-React מתוך הקידוד של JsBarcode (מצב אובייקט - בלי לגעת ב-DOM), כ-SVG
 // שרוחבו בדיוק מספר הפסים הצרים כפול BAR_MODULE_MM. בלי החלקה (crispEdges); הגובה נמתח רק
@@ -8,7 +12,15 @@
 //
 // הכול ב-style רגיל ולא ב-sx: מטמון ה-RTL של MUI הופך left/right ו-translate ב-sx (ר' EnvelopeSheet)
 import JsBarcode from 'jsbarcode';
+import PhoneIcon from '@mui/icons-material/Phone';
 import { BARCODE_SPEC, MM_PER_PT, sanitizeShipmentPlacement } from '../utils/barcodeSpec';
+
+// המספר הקריא: בלי רווחים, בקבוצות של 4 משמאל לימין ('422584341537' -> '4225 8434 1537',
+// '1234567' -> '1234 567'). מתאים לכל אורך
+export function formatShipmentCode(value) {
+  const raw = String(value ?? '').replace(/\s+/g, '');
+  return raw.match(/.{1,4}/g)?.join(' ') ?? '';
+}
 
 // הפסים כמחרוזת של 0/1 - כל תו הוא פס צר אחד (1 = שחור). null כשהערך לא ניתן לקידוד
 export function encodeBarcodeModules(value, format = BARCODE_SPEC.format) {
@@ -42,13 +54,13 @@ const lineMm = (pt, spec) => pt * MM_PER_PT * spec.lineHeight;
 // מ"מ ל-CSS, בלי זנב של חישוב עשרוני (101 × 0.17 = 17.17 ולא 17.169999...)
 const mm = (value) => `${Math.round(value * 10000) / 10000}mm`;
 
-// הגודל המינימלי של היחידה כשהיא שוכבת (לפני סיבוב): רוחב הפסים עם השוליים הלבנים, וגובה
-// כל השורות. טקסט רחב מהפסים מרחיב את היחידה בפועל - את זה אפשר למדוד רק ב-DOM
+// הגודל של התווית כשהיא שוכבת (לפני סיבוב): הגודל הקבוע מ-barcodeSpec. אם הפסים עם השוליים
+// הלבנים רחבים מהתווית (ערך ארוך במיוחד) - הרוחב שלהם, כדי שבדיקת "נכנס בחלק" לא תטעה
 export function getShipmentUnitMinSize(modulesCount, spec = BARCODE_SPEC) {
+  const barsWidthMm = (modulesCount + 2 * spec.quietModules) * spec.moduleMm + 2 * spec.borderMm;
   return {
-    widthMm: (modulesCount + 2 * spec.quietModules) * spec.moduleMm,
-    heightMm: lineMm(spec.labelPt, spec) + spec.labelGapMm + spec.barHeightMm
-      + lineMm(spec.numberPt, spec) + lineMm(spec.codePt, spec),
+    widthMm: Math.max(spec.labelWidthMm, barsWidthMm),
+    heightMm: spec.labelHeightMm,
   };
 }
 
@@ -181,16 +193,29 @@ export function measureShipmentIssues(container) {
   return findShipmentIssues(items);
 }
 
-function textStyle(pt, spec) {
-  return { fontSize: `${pt}pt`, lineHeight: spec.lineHeight, whiteSpace: 'nowrap' };
+// שורת טקסט בגובה קבוע: גובה שורה של הכתב שלה, כך שהתוכן לא משנה את גובה התווית
+function textStyle(pt, spec, { bold = false, direction = 'ltr' } = {}) {
+  return {
+    fontSize: `${pt}pt`,
+    lineHeight: spec.lineHeight,
+    height: mm(lineMm(pt, spec)),
+    fontWeight: bold ? 'bold' : 'normal',
+    direction,
+    whiteSpace: 'nowrap',
+    color: '#000000',
+  };
 }
 
-// codedAddress ריק - בלי השורה. placementStyle - מ-placeShipmentBarcode (בלעדיו היחידה
-// בזרימה הרגילה, למשל בבדיקות)
+const PRINT_EXACT = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' };
+
+// codedAddress ריק - השורה נשארת ריקה (התווית באותו גובה). placementStyle - מ-placeShipmentBarcode
+// (בלעדיו היחידה בזרימה הרגילה, למשל בבדיקות)
 export default function ShipmentBarcode({ barcode, codedAddress = '', spec = BARCODE_SPEC, placementStyle }) {
   const modules = encodeBarcodeModules(barcode, spec.format);
   if (!modules) return null;
   const quietMm = spec.quietModules * spec.moduleMm;
+  const gap = mm(spec.rowGapMm);
+  const rule = <div style={{ flex: 1, borderTop: `${mm(spec.bandRuleMm)} solid #ffffff` }} />;
 
   return (
     <div
@@ -199,17 +224,51 @@ export default function ShipmentBarcode({ barcode, codedAddress = '', spec = BAR
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        width: 'max-content',
+        boxSizing: 'border-box',
+        width: mm(spec.labelWidthMm),
+        height: mm(spec.labelHeightMm),
+        border: `${mm(spec.borderMm)} solid #000000`,
+        paddingBottom: mm(spec.bottomPaddingMm),
+        backgroundColor: '#ffffff',
         direction: 'ltr',
         color: '#000000',
         fontFamily: spec.fontFamily,
+        ...PRINT_EXACT,
         ...placementStyle,
       }}
     >
-      <div data-shipment-label="" style={{ ...textStyle(spec.labelPt, spec), marginBottom: mm(spec.labelGapMm) }}>
-        {spec.senderLabel}
+      <div
+        data-shipment-label=""
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          alignSelf: 'stretch',
+          padding: `${mm(spec.bandPaddingMm)} ${mm(1)}`,
+          backgroundColor: '#000000',
+          ...PRINT_EXACT,
+        }}
+      >
+        {rule}
+        <span style={{ ...textStyle(spec.carrierPt, spec, { bold: true, direction: 'rtl' }), color: '#ffffff', margin: `0 ${mm(1.5)}` }}>
+          {spec.carrierName}
+        </span>
+        {rule}
       </div>
-      <div data-shipment-bars="" style={{ padding: `0 ${mm(quietMm)}`, lineHeight: 0 }}>
+      <div data-shipment-confirm="" style={{ ...textStyle(spec.confirmPt, spec, { direction: 'rtl' }), marginTop: gap }}>
+        {spec.confirmText}
+      </div>
+      <div
+        data-shipment-phone=""
+        style={{ ...textStyle(spec.phonePt, spec, { bold: true }), display: 'flex', alignItems: 'center', marginTop: gap }}
+      >
+        <PhoneIcon
+          data-shipment-phone-icon=""
+          aria-hidden="true"
+          style={{ display: 'block', flexShrink: 0, width: mm(spec.phoneIconMm), height: mm(spec.phoneIconMm), fontSize: 'inherit', marginRight: mm(0.8), color: '#000000' }}
+        />
+        <span>{spec.contactPhone}</span>
+      </div>
+      <div data-shipment-bars="" style={{ padding: `0 ${mm(quietMm)}`, lineHeight: 0, marginTop: gap }}>
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox={`0 0 ${modules.length} 1`}
@@ -224,9 +283,13 @@ export default function ShipmentBarcode({ barcode, codedAddress = '', spec = BAR
           ))}
         </svg>
       </div>
-      <div data-shipment-number="" style={textStyle(spec.numberPt, spec)}>{barcode}</div>
-      {codedAddress && (
-        <div data-shipment-code="" style={textStyle(spec.codePt, spec)}>{codedAddress}</div>
+      <div data-shipment-number="" style={{ ...textStyle(spec.numberPt, spec, { bold: true }), marginTop: gap }}>
+        {formatShipmentCode(barcode)}
+      </div>
+      {codedAddress ? (
+        <div data-shipment-code="" style={{ ...textStyle(spec.codePt, spec), marginTop: gap }}>{codedAddress}</div>
+      ) : (
+        <div aria-hidden="true" style={{ ...textStyle(spec.codePt, spec), marginTop: gap }} />
       )}
     </div>
   );

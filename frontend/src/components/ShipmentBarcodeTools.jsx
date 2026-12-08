@@ -10,6 +10,7 @@ import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import {
   buildBarcodeMap,
   clearBarcodeStore,
+  listRowsWithoutBarcode,
   loadBarcodeStore,
   lookupShipmentBarcode,
   parseCodedCsv,
@@ -20,8 +21,20 @@ import { getExcelColumns } from '../services/excelColumnsCache';
 import { NO_SHIPMENT_ISSUES, measureShipmentIssues } from './ShipmentBarcode';
 import { isBarcodeFeatureEnabled } from '../utils/barcodeSpec';
 import { MODAL_TEXTS } from '../pages/HardCodePage';
+import { buildNameLine, detectPrintLanguage, splitHebrewGreeting } from '../pages/PrintPreviewPage';
+import { createPrintFlagGetter } from './EnvelopeSheet';
 
 const INVALID_EXAMPLES = 5;
+const MISSING_NAMES_SHOWN = 20;
+
+// השם בלבד: כפי שהוא מודפס, אבל בלי "לכבוד" (ובלי פנייה באנגלית). בלי שם - המפתח, ואם גם
+// הוא חסר - "(בלי שם)"
+function recipientName(row, getPrintFlag) {
+  const printLanguage = detectPrintLanguage(row, getPrintFlag);
+  const fullLine = buildNameLine(row, getPrintFlag, printLanguage, '');
+  const name = splitHebrewGreeting(fullLine, printLanguage, false, false).nameLine.trim();
+  return name || row?.hashCode || MODAL_TEXTS.BARCODE_MISSING_NO_NAME;
+}
 
 export function isShipmentBarcodeEnabled(product) {
   return Boolean(product?.showBarcodes) && isBarcodeFeatureEnabled();
@@ -104,6 +117,7 @@ export function useShipmentBarcodes({ enabled, rows, containerRef, layout, place
     report,
     issues,
     summary: active ? summarizeForRows(rows, store) : null,
+    missingRows: active ? listRowsWithoutBarcode(rows, store) : [],
     lookup: (row) => {
       const found = active ? lookupShipmentBarcode(row, store) : null;
       return found && placement ? { ...found, placement } : found;
@@ -113,10 +127,28 @@ export function useShipmentBarcodes({ enabled, rows, containerRef, layout, place
   };
 }
 
+// הנמענים בלי ברקוד, בשמות. עד MISSING_NAMES_SHOWN שמות, ואחריהם "ועוד N"
+function MissingBarcodeList({ rows }) {
+  const getPrintFlag = createPrintFlagGetter();
+  const shown = rows.slice(0, MISSING_NAMES_SHOWN);
+  const more = rows.length - shown.length;
+  return (
+    <Alert severity="warning" sx={{ mt: 1 }} data-shipment-missing="">
+      <div>{MODAL_TEXTS.BARCODE_MISSING_LIST(rows.length)}</div>
+      <Box component="ul" sx={{ m: 0, mt: 0.5, pr: 2.5, pl: 0 }}>
+        {shown.map((row, index) => (
+          <li key={row.id ?? row.hashCode ?? index} data-shipment-missing-name="">{recipientName(row, getPrintFlag)}</li>
+        ))}
+      </Box>
+      {more > 0 && <div>{MODAL_TEXTS.BARCODE_MISSING_MORE(more)}</div>}
+    </Alert>
+  );
+}
+
 export default function ShipmentBarcodeTools({ barcodes, rowsCount }) {
   const inputRef = useRef(null);
   if (!barcodes?.enabled) return null;
-  const { store, report, issues, summary } = barcodes;
+  const { store, report, issues, summary, missingRows = [] } = barcodes;
 
   const onFileChosen = async (event) => {
     const file = event.target.files?.[0];
@@ -173,6 +205,9 @@ export default function ShipmentBarcodeTools({ barcodes, rowsCount }) {
       {warnings.map((warning) => (
         <Alert key={warning} severity="warning" sx={{ mt: 1 }}>{warning}</Alert>
       ))}
+
+      {/* לפני ההדפסה ולא אחריה: אין דרך אמינה לדעת מתי ההדפסה הסתיימה */}
+      {missingRows.length > 0 && <MissingBarcodeList rows={missingRows} />}
 
       {summary?.matched > 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>

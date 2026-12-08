@@ -105,7 +105,9 @@ test('invitation: barcode on matched recipients only; no saved corner - top-righ
   const sheets = printedSheets();
   expect(sheets).toHaveLength(3);
   const [first, second, third] = sheets.map(unitIn);
-  expect(first.querySelector('[data-shipment-number]').textContent).toBe('100000000008');
+  // המספר הקריא בקבוצות של 4 (formatShipmentCode); הערך המקודד - הגולמי
+  expect(first.querySelector('[data-shipment-number]').textContent).toBe('1000 0000 0008');
+  expect(first.querySelector('[data-shipment-bars] svg').getAttribute('aria-label')).toBe('100000000008');
   expect(first.querySelector('[data-shipment-code]').textContent).toBe('3000-100-1');
   // 5 מ"מ מהקצה הימני, ו-5 מ"מ מתחת לקו הקיפול של הלשונית (לא מראש הדף)
   expect(first.style.left).toBe(`${W - BARCODE_SPEC.edgeSideMm}mm`);
@@ -116,8 +118,11 @@ test('invitation: barcode on matched recipients only; no saved corner - top-righ
   expect(area.style.top).toBe(`${TAB + 3}mm`);
   expect(area.style.width).toBe(`${W}mm`);
   // הכתובת השתנתה: ברקוד כן, קוד לא
-  expect(second.querySelector('[data-shipment-number]').textContent).toBe('990000000002');
+  expect(second.querySelector('[data-shipment-number]').textContent).toBe('9900 0000 0002');
   expect(second.querySelector('[data-shipment-code]')).toBeNull();
+  // בלי שורת הקוד התווית באותו גודל
+  expect(second.style.height).toBe(`${BARCODE_SPEC.labelHeightMm}mm`);
+  expect(second.style.height).toBe(first.style.height);
   // נמען בלי ברקוד (גם בלי hashCode) - כמו היום
   expect(third).toBeNull();
   expect(sheets[2].querySelector('[data-shipment-area]')).toBeNull();
@@ -132,6 +137,81 @@ test('summary and warnings: matched, without barcode, address changed, 100% scal
   expect(text()).not.toContain(MODAL_TEXTS.BARCODE_NO_ADDRESS_COLUMNS);
   // אותם טקסטים משותפים לכל מוצר - בלי "מעטפה" בעמוד ההזמנות
   expect(text()).not.toMatch(/מעטפ/);
+});
+
+const missingList = () => container.querySelector('[data-shipment-missing]');
+const missingNames = () => Array.from(container.querySelectorAll('[data-shipment-missing-name]')).map((item) => item.textContent);
+
+test('recipients without a barcode: listed by name before printing, outside the printed pages', () => {
+  storeEntries();
+  openInvitations();
+  // רק הנמען בלי hashCode. כתובת שהשתנתה (לוי) - יש ברקוד, ולכן לא ברשימה
+  expect(missingList().textContent).toContain(MODAL_TEXTS.BARCODE_MISSING_LIST(1));
+  expect(missingNames()).toEqual(['דוד חדש']); // השם בלבד, בלי "לכבוד"
+  expect(missingList().closest('[data-shipment-tools]')).not.toBeNull();
+  expect(missingList().closest('.envelope-print-sheet')).toBeNull();
+  // הדף שלו עדיין מודפס, בלי תווית
+  expect(printedSheets()).toHaveLength(3);
+  expect(unitIn(printedSheets()[2])).toBeNull();
+});
+
+test('everyone has a barcode, or nothing is loaded: no list', () => {
+  storeEntries();
+  openInvitations([ISRAEL, LEVI]);
+  expect(missingList()).toBeNull();
+
+  act(() => root.unmount());
+  root = createRoot(container);
+  localStorage.clear();
+  openInvitations();
+  expect(missingList()).toBeNull();
+});
+
+test('more than 20 recipients without a barcode: the first 20 names, then "and N more"', () => {
+  storeEntries();
+  const many = Array.from({ length: 25 }, (_, i) => ({ id: 100 + i, display: `נמען ${i + 1}`, street: 'יפו', houseNo: '1', city: 'ירושלים' }));
+  openInvitations([ISRAEL, ...many]);
+  expect(missingList().textContent).toContain(MODAL_TEXTS.BARCODE_MISSING_LIST(25));
+  const names = missingNames();
+  expect(names).toEqual(Array.from({ length: 20 }, (_, i) => `נמען ${i + 1}`));
+  expect(missingList().textContent).toContain(MODAL_TEXTS.BARCODE_MISSING_MORE(5));
+});
+
+test('exactly 20 without a barcode: all of them, and no "more" line', () => {
+  storeEntries();
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ id: 200 + i, display: `נמען ${i + 1}`, city: 'ירושלים' }));
+  openInvitations(twenty);
+  expect(missingNames()).toHaveLength(20);
+  expect(missingList().textContent).not.toContain(MODAL_TEXTS.BARCODE_MISSING_MORE(0));
+  expect(missingList().children).toHaveLength(2); // הכותרת והרשימה, בלי שורת "ועוד"
+});
+
+test('a recipient without a name: the key, and without a key - "(no name)"', () => {
+  storeEntries();
+  openInvitations([{ id: 7, hashCode: 'h77', city: 'ירושלים' }, { id: 8, city: 'ירושלים' }]);
+  expect(missingNames()).toEqual(['h77', MODAL_TEXTS.BARCODE_MISSING_NO_NAME]);
+});
+
+test('names only: no "לכבוד" (with a prefix and a suffix) and no English salutation', () => {
+  storeEntries();
+  const hebrew = { id: 9, prefix: 'הרב', man: 'אהרן', lastName: 'כהן', suffix: 'שליט"א', street: 'יפו', houseNo: '1', city: 'ירושלים' };
+  const english = { id: 10, display: 'Cohen Family', street: 'Main St', houseNo: '5', city: 'New York', country: 'USA' };
+  const opened = (rows) => {
+    // eslint-disable-next-line testing-library/no-unnecessary-act
+    act(() => root.render(
+      <MemoryRouter initialEntries={[{ pathname: '/print-invitations', state: { selectedItems: rows, invitationSettings: createDefaultInvitationSettings(), fontType: 'heebo', englishSalutation: 'Mr. & Mrs.' } }]}>
+        <InvitationPrintPage />
+      </MemoryRouter>,
+    ));
+  };
+  opened([hebrew, english]);
+  const names = missingNames();
+  expect(names[0]).not.toMatch(/לכבוד/);
+  expect(names[0]).toMatch(/^הרב /);
+  expect(names[0]).toContain('אהרן כהן');
+  expect(names[1]).toBe('Cohen Family');
+  // על הדף עצמו "לכבוד" נשאר כמו שהיה - רק הרשימה בלעדיו
+  expect(printedSheets()[0].textContent).toContain('לכבוד');
 });
 
 test('no address columns in the file: barcode without the code line, and a warning', () => {
