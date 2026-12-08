@@ -205,7 +205,10 @@ export const MODAL_TEXTS = {
     'bottom-left': "שמאל למטה",
   },
   BARCODE_OUTSIDE: (count) => `ב-${count} דפים הברקוד לא נכנס בחלק של הנמען (או קרוב מדי לקו קיפול). כדאי לשנות את המרחקים ב-barcodeSpec.js.`,
-  BARCODE_PRINT_SCALE_HINT: "ברקודים: בחלון ההדפסה יש לבחור קנה מידה 100% / ברירת מחדל (לא \"התאם לדף\"), ושוליים: ללא.",
+  BARCODE_PRINT_SCALE_HINT: "ברקודים: בחלון ההדפסה יש לבחור קנה מידה 100% / ברירת מחדל (לא \"התאם לדף\"), ושוליים: ללא. אם הפס השחור העליון בתווית לא מודפס - לסמן \"גרפיקת רקע\".",
+  BARCODE_MISSING_LIST: (count) => `${count} נמענים בלי ברקוד - הדפים שלהם יודפסו בלי תווית:`,
+  BARCODE_MISSING_MORE: (count) => `ועוד ${count}`,
+  BARCODE_MISSING_NO_NAME: "(בלי שם)",
 
   BUTTON_CANCEL: "ביטול",
   BUTTON_NEXT: "המשך",

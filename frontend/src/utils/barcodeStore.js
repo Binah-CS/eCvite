@@ -188,6 +188,11 @@ export function summarizeForRows(rows, store) {
   return summary;
 }
 
+// הנמענים שבהדפסה הנוכחית שאין להם ברקוד (הדף שלהם יודפס בלי תווית) - לרשימה בשמות
+export function listRowsWithoutBarcode(rows, store) {
+  return (rows ?? []).filter((row) => !lookupShipmentBarcode(row, store));
+}
+
 // ---- שמירה בדפדפן ----
 
 function getStorageKey() {
