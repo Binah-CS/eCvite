@@ -111,6 +111,17 @@ describe('the font list', () => {
   test('the default font exists and is offered in the menu', () => {
     expect(getFont(DEFAULT_FONT_ID)?.hidden).toBeFalsy();
   });
+
+  test.each([
+    ['bona-nova', 'festive', '"Bona Nova", serif'],
+    ['hadasim-clm', 'regular', '"Hadasim CLM", sans-serif'],
+  ])('%s is offered in the %s group for Hebrew and English', (id, category, cssFamily) => {
+    const font = getFont(id);
+    expect(font.hidden).toBeFalsy();
+    expect(font.category).toBe(category);
+    expect(font.scripts).toEqual(['he', 'en']);
+    expect(font.cssFamily).toBe(cssFamily);
+  });
 });
 
 describe('normalizeFontId', () => {
